@@ -177,7 +177,16 @@ pub(super) fn decode_string(lexeme: &str) -> String {
     if lexeme.len() < 2 {
         return String::new();
     }
-    let inner = &lexeme[1..lexeme.len() - 1];
+    // Strip the surrounding quotes only when both are present: an
+    // unterminated string may end in a multi-byte character, and slicing
+    // `len - 1` there would split it. The leading quote is ASCII, so byte
+    // offset 1 is always a char boundary.
+    let quote = lexeme.chars().next().expect("non-empty lexeme");
+    let inner = if lexeme.ends_with(quote) && lexeme.len() > quote.len_utf8() {
+        &lexeme[quote.len_utf8()..lexeme.len() - quote.len_utf8()]
+    } else {
+        &lexeme[quote.len_utf8()..]
+    };
     let chars: Vec<char> = inner.chars().collect();
     let mut out = String::new();
     let mut index = 0;
@@ -199,13 +208,16 @@ pub(super) fn decode_string(lexeme: &str) -> String {
             '"' => out.push('"'),
             '\'' => out.push('\''),
             'x' => {
-                let digits: String = chars[index..].iter().take(2).collect();
+                // `index` counts chars, so advance by the number of chars
+                // taken, not by the byte length of the collected string.
+                let take = 2.min(chars.len() - index);
+                let digits: String = chars[index..index + take].iter().collect();
                 if let Ok(value) = u32::from_str_radix(&digits, 16) {
                     if let Some(decoded) = char::from_u32(value) {
                         out.push(decoded);
                     }
                 }
-                index += digits.len();
+                index += take;
             }
             'u' => {
                 if chars.get(index) == Some(&'{') {
@@ -224,13 +236,14 @@ pub(super) fn decode_string(lexeme: &str) -> String {
                         }
                     }
                 } else {
-                    let digits: String = chars[index..].iter().take(4).collect();
+                    let take = 4.min(chars.len() - index);
+                    let digits: String = chars[index..index + take].iter().collect();
                     if let Ok(value) = u32::from_str_radix(&digits, 16) {
                         if let Some(decoded) = char::from_u32(value) {
                             out.push(decoded);
                         }
                     }
-                    index += digits.len();
+                    index += take;
                 }
             }
             other => out.push(other),

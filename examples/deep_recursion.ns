@@ -1,0 +1,10 @@
+// Bounded recursion works; unbounded recursion is diagnosed by the runtime
+// stack guard instead of overflowing the host stack.
+function down(n: number): number {
+    if (n <= 0) {
+        return 0;
+    }
+    return down(n - 1) + 1;
+}
+console.log(down(1000));
+console.log(down(1000000));

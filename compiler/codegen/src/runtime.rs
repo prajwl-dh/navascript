@@ -38,6 +38,11 @@ pub const RUNTIME_FILES: &[(&str, &str, &str)] = &[
     ),
     ("io.c", "io/io.c", include_str!("../../../runtime/io/io.c")),
     (
+        "stack.c",
+        "stack/stack.c",
+        include_str!("../../../runtime/stack/stack.c"),
+    ),
+    (
         "unicode.c",
         "unicode/unicode.c",
         include_str!("../../../runtime/unicode/unicode.c"),
@@ -66,6 +71,9 @@ pub(super) const RUNTIME_DECLS: &[&str] = &[
     "declare i64 @navascript_bigint_mod(i64, i64) nounwind",
     "declare i64 @navascript_bigint_pow(i64, i64) nounwind",
     "declare void @navascript_runtime_error(ptr) nounwind",
+    "declare i64 @navascript_current_sp() nounwind",
+    "declare i64 @navascript_stack_floor() nounwind",
+    "declare void @navascript_stack_overflow() noreturn",
     "declare ptr @navascript_string_concat(ptr, ptr) nounwind",
     "declare ptr @navascript_number_to_string(double) nounwind",
     "declare i32 @navascript_string_truthy(ptr) nounwind",

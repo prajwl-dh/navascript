@@ -384,8 +384,10 @@ deferred by ADR-0015; they are not Phase 5 tasks.
 
 **Acceptance criteria**
 - Measurable improvements on the defined benchmarks without correctness loss —
-  108 → 104 LLVM IR instructions, 4/4 speedups above 1x (median 1.58x), 4/4
-  identical outputs and an unchanged Phase 7 compatibility report.
+  150 → 164 LLVM IR instructions (counts include the ADR-0038 per-function
+  stack-guard prologue), 4/4 speedups above 1x (median 1.57x on the
+  2026-12-15 re-measurement), 4/4 identical outputs and an unchanged Phase 7
+  compatibility report.
 
 **Known limitations**
 - Optimizations not sacrificing correctness for benchmark numbers; a failing

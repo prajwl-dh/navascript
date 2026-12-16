@@ -2,7 +2,7 @@
 
 The native backend emits calls into the C runtime sources under `runtime/`:
 `navascript_runtime.h` declares the ABI, `navascript_runtime.c` is only the process entry
-point, and `memory/`, `bigint/`, `strings/`, `arrays/`, `objects/`, `io/`, `unicode/` and
+point, and `memory/`, `bigint/`, `strings/`, `arrays/`, `objects/`, `io/`, `unicode/`, `stack/` and
 `console/` each implement one concern. This is the contract between `navascript-codegen` and the
 runtime; keep both in sync. `navascript-codegen::RUNTIME_FILES` embeds these sources
 for the driver's build pipeline.
@@ -33,6 +33,12 @@ for the driver's build pipeline.
   `navascript: out of memory` and exits 1.
 - All logical slots are 8 bytes. Boolean slots use one byte inside an 8-byte
   slot; the others store `double`, `int64_t` (bigint) or pointer values.
+- Stack exhaustion (ADR-0038): `main` captures a stack floor from
+  `RLIMIT_STACK` minus a 1 MiB margin; every generated prologue compares its
+  stack pointer against the floor and diagnoses `stack overflow` (exit 1)
+  instead of crashing. The check is by address (sound for any frame size),
+  assumes a descending main-thread stack (ARM64/x86-64, single-threaded),
+  and is disabled while the floor is 0 (unit-test binaries).
 
 ## Entry point
 
@@ -53,6 +59,10 @@ for the driver's build pipeline.
 | `void navascript_gc_pop_frame(void)` | unregister the innermost root frame |
 | `void navascript_gc_add_global_root(void *)` | register a persistent root cell |
 | `void navascript_runtime_error(const char *)` | fatal diagnostic, exit 1 |
+| `void navascript_stack_limit_init(void)` | capture the stack floor from `RLIMIT_STACK` |
+| `uintptr_t navascript_stack_floor(void)` | current stack floor (0 = guard disabled) |
+| `uintptr_t navascript_current_sp(void)` | address of a volatile stack local |
+| `void navascript_stack_overflow(void)` | stack-overflow diagnostic, exit 1 (noreturn) |
 | `void navascript_gc_init(void)` | initialize collector state |
 | `void navascript_init_io(int, char **)` | install OS arguments for `get_argv` |
 | `void navascript_collect(void)` | explicit precise mark-sweep |

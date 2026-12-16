@@ -10,6 +10,14 @@
 int navascript_runtime_test_main(void) {
     navascript_gc_init();
 
+    /* Stack guard: disabled (floor 0) until main initialises it; afterwards
+     * the floor sits below the current stack pointer by the usable limit. */
+    assert(navascript_stack_floor() == 0);
+    navascript_stack_limit_init();
+    assert(navascript_stack_floor() > 0);
+    assert(navascript_current_sp() >= navascript_stack_floor());
+    assert(navascript_stack_floor() < navascript_current_sp());
+
     void *a = navascript_alloc(1);
     void *b = navascript_alloc(7);
     void *empty = navascript_alloc(0);

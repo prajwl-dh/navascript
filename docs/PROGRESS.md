@@ -270,9 +270,9 @@ limitations for every milestone.
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`
   (299 passed, 0 failed), 8 compatibility and 4 benchmark Python tests,
   `python3 scripts/compat.py --check` (identical report) and
-  `python3 scripts/benchmark.py --check` all succeed. Benchmarks show 108 → 104
-  LLVM IR instructions, 4/4 wall-clock speedups above 1x (median 1.58x) and
-  4/4 identical outputs.
+  `python3 scripts/benchmark.py --check` all succeed. Benchmarks show 150 → 164
+  LLVM IR instructions (including the ADR-0038 stack-guard prologues), 4/4
+  wall-clock speedups above 1x (median 1.57x) and 4/4 identical outputs.
 - **Exit condition:** measurable improvement on defined benchmarks without
   correctness loss — satisfied; `loops` gains wall-clock speed while LLVM
   unrolling increases its IR instruction count (recorded in `BENCHMARKS.md`).
@@ -1208,6 +1208,40 @@ limitations for every milestone.
   remain point-in-time records.
 - Verified: `python3 scripts/compat.py --check` and
   `python3 scripts/benchmark.py --check` both pass; no code changed.
+
+### 2026-12-15 — Master-directive engineering audit (ADR-0038)
+- Applied the production-grade engineering directive to the existing codebase:
+  scanned all sources for placeholders/stubs/`todo!`, ignored tests, silenced
+  errors and untested claims (none found in production code; the empty
+  `navascript-semantic` crate is a labelled, documented placeholder), and
+  probed failure modes empirically.
+- Found and fixed: deep call recursion segfaulted the host process (exit
+  139). Implemented a real stack-pointer floor guard in every prologue
+  (`runtime/stack/stack.c`, ADR-0038): `RLIMIT_STACK`-derived floor, address
+  comparison (sound for any frame size), diagnosed exit 1 in debug and
+  release. Allocation-failure behaviour verified by direct probe
+  (`navascript: out of memory`, exit 1); reclamation remains proven by the
+  `live_bytes` assertions in the C runtime tests and GC stress examples.
+- Added a deterministic fuzz smoke test (3,000 seeded token soups through
+  parse + render + debug + type-check). It immediately exposed a real bug:
+  `decode_string` sliced `[1..len-1]` and panicked on unterminated strings
+  ending in a multi-byte character, and `\x`/`\u` decoding advanced by byte
+  length instead of char count. Both fixed in `compiler/parser`; a 300-case
+  driver-level sweep (300 random programs through the full pipeline) shows
+  no panics.
+- Honest status (directive §13): implemented *and tested* — lexer, parser,
+  AST, symbol table, type checker, IR + verifier, optimizer, codegen,
+  driver, precise GC, strings/arrays/objects/closures/exceptions/promises,
+  stdlib file/argv/string helpers, tagged values, console printing,
+  diagnostics with per-file attribution, compat/benchmark harnesses. Still
+  partial/planned and documented as such: per-file name scoping, virtual
+  dispatch, cross-function exceptions, real async, arbitrary-precision
+  bigint, `switch`, template literals, x86-64 validation, self-hosted
+  parser and beyond, sandboxing (none — documented).
+- Benchmarks re-measured after the guard: 150 → 164 IR lines (guard
+  prologues included), 4/4 outputs match, median speedup 1.57×.
+- Verified: fmt, clippy `-D warnings`, `cargo test --workspace` (330
+  passed), 8 + 4 Python harness tests, both `--check` gates.
 
 ---
 

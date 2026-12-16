@@ -887,6 +887,33 @@ a new number and references the old one. Keep entries short and factual.
 
 ---
 
+## ADR-0038 — Stack-exhaustion guard by stack-pointer floor
+
+- **Date:** 2026-12-15
+- **Status:** Accepted
+- **Context:** Deep native recursion overflowed the host stack and crashed
+  with SIGSEGV (exit 139, no diagnostic), indistinguishable from an internal
+  compiler/runtime fault. A frame-count limit cannot be sound: frame sizes
+  vary with locals and root cells, so any fixed depth can still overflow on
+  large frames or reject safe programs with small ones.
+- **Decision:** Every generated function prologue compares the current stack
+  pointer (`navascript_current_sp`) against a floor captured at startup from
+  `RLIMIT_STACK` minus a 1 MiB diagnostic margin (`runtime/stack/stack.c`),
+  branching to `navascript_stack_overflow` (stderr diagnostic, exit 1) when
+  crossed. Comparison is by address, so it is sound for any frame size. The
+  runtime is single-threaded on descending-stack targets (ARM64, x86-64); an
+  uninitialised floor of 0 disables the check for unit-test binaries with
+  their own `main`. Parser nesting was already capped separately
+  (`MAX_DEPTH`); this guard covers call recursion.
+- **Consequences:** Unbounded recursion is now a diagnosed runtime error in
+  debug and release builds (`examples/deep_recursion.ns`). Cost is two calls
+  and a compare per function entry; benchmark IR counts rose accordingly
+  (150 → 164 total lines, outputs unchanged, median speedup 1.57×). The
+  finite-stack assumption (default 8 MiB main-thread stack, `ulimit -s`
+  honoured via `getrlimit`) is documented in `runtime/README.md`.
+
+---
+
 ## Template for new decisions
 
 ```

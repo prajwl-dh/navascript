@@ -167,7 +167,7 @@ compiler/
 
 runtime/
   navascript_runtime.h/.c         ABI header and process entry point
-  memory/ bigint/ strings/ arrays/ objects/ io/ unicode/ console/   one source per concern
+  memory/ bigint/ strings/ arrays/ objects/ io/ unicode/ stack/ console/   one source per concern
 ```
 
 The front end (lexer → AST → type checker → IR) must not depend on LLVM. Only
@@ -192,6 +192,12 @@ code 1.
 - Runtime memory uses precise non-moving mark-sweep GC with typed root frames,
   automatic collection under allocation pressure and explicit `collect()`
   (ADR-0036); collection is not generational or compacting.
+- Deep recursion is diagnosed by a stack-pointer guard against an
+  `RLIMIT_STACK`-derived floor (`navascript: stack overflow`, exit 1,
+  ADR-0038) instead of crashing; it assumes a single-threaded descending
+  main-thread stack. Allocation failure is likewise fatal (`navascript: out
+  of memory`, exit 1). Compiled programs run unsandboxed with the invoking
+  user's privileges — `read_file`/`write_file` follow program-given paths.
 - Exceptions work within one function (ADR-0028): `throw` targets the innermost
   enclosing catch and body/catch converge through `finally`. Cross-function
   throws, abrupt control flow out of protected regions and unannotated catch

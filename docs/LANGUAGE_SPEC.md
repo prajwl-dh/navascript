@@ -201,6 +201,11 @@ and the intent to grow toward broad compatibility. Status values mirror
   frames and automatic collection at allocation pressure, plus explicit
   `collect()`/`live_bytes()` (ADR-0036); collection is not generational or
   compacting.
+- [x] Stack exhaustion: every function prologue compares the stack pointer
+  against an `RLIMIT_STACK`-derived floor; crossing it prints
+  `navascript: stack overflow (deep recursion?)` and exits 1 instead of
+  crashing (ADR-0038). Main-thread, descending stacks only (ARM64/x86-64);
+  allocation failure is likewise fatal (`navascript: out of memory`).
 - [x] Strings: NUL-terminated GC-managed buffers; literals, concatenation, `length`,
   indexing and equality work natively.
 - [x] Arrays and objects at runtime: typed slot accessors with bounds and field

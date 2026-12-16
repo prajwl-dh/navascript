@@ -548,6 +548,34 @@ fn top_level_statements_run_natively() {
     let _ = std::fs::remove_file(binary);
 }
 
+#[test]
+fn deep_recursion_is_diagnosed_not_a_crash() {
+    for (name, extra) in [
+        ("deep-recursion", &[][..]),
+        ("deep-recursion-rel", &["--release"][..]),
+    ] {
+        let Some(binary) = compile("deep_recursion.ns", name, extra) else {
+            return;
+        };
+        let output = Command::new(&binary).output().expect("run deep recursion");
+        assert!(
+            !output.status.success(),
+            "deep recursion must fail ({name})"
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "1000\n",
+            "bounded recursion result ({name})"
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("stack overflow"),
+            "stack overflow diagnostic ({name}): {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let _ = std::fs::remove_file(binary);
+    }
+}
+
 fn gc_expected_output() -> &'static str {
     "alive\nkept\nbeta\nalpha\nhello pre-world\nalpha|beta\nparam:beta\nitem-2-tail\nababab\ntrue\nalive\n"
 }

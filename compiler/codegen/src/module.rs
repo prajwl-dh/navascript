@@ -223,6 +223,25 @@ pub(super) fn emit_function(
     for block in &function.blocks {
         let _ = writeln!(out, "bb{}:", block.id);
         if block.id == function.entry {
+            // Stack-exhaustion guard: diagnose deep recursion against the
+            // runtime floor instead of overflowing the host stack. The
+            // check runs before any alloca so a rejected call allocates
+            // nothing. A floor of 0 (uninitialised runtime) always passes.
+            let entry = block.id;
+            let _ = writeln!(out, "  %sp{entry} = call i64 @navascript_current_sp()");
+            let _ = writeln!(out, "  %spend{entry} = call i64 @navascript_stack_floor()");
+            let _ = writeln!(
+                out,
+                "  %spok{entry} = icmp uge i64 %sp{entry}, %spend{entry}"
+            );
+            let _ = writeln!(
+                out,
+                "  br i1 %spok{entry}, label %bb{entry}.cont, label %bb{entry}.overflow"
+            );
+            let _ = writeln!(out, "bb{entry}.overflow:");
+            let _ = writeln!(out, "  call void @navascript_stack_overflow()");
+            let _ = writeln!(out, "  unreachable");
+            let _ = writeln!(out, "bb{entry}.cont:");
             for (slot, ty) in &allocs {
                 let llvm = llvm_type(ty).map_err(|message| CodegenError { message })?;
                 let _ = writeln!(out, "  %s{slot} = alloca {llvm}");

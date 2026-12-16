@@ -15,17 +15,17 @@ Both builds must print identical output.
 
 | Benchmark | Baseline IR | Optimized IR | Reduction | Baseline ms | Optimized ms | Speedup | Output |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `arithmetic` | 30 | 18 | 40.0% | 7.83 | 4.08 | 1.92x | match |
-| `calls` | 34 | 24 | 29.4% | 9.18 | 4.07 | 2.26x | match |
-| `fibonacci` | 21 | 16 | 23.8% | 4.27 | 3.41 | 1.25x | match |
-| `loops` | 23 | 46 | -100.0% | 38.61 | 35.58 | 1.09x | match |
+| `arithmetic` | 36 | 28 | 22.2% | 6.57 | 3.31 | 1.99x | match |
+| `calls` | 52 | 46 | 11.5% | 9.20 | 3.70 | 2.48x | match |
+| `fibonacci` | 33 | 34 | -3.0% | 3.29 | 2.84 | 1.16x | match |
+| `loops` | 29 | 56 | -93.1% | 37.55 | 33.04 | 1.14x | match |
 
 ## Summary
 
 - Benchmarks: 4
 - Output matches: 4/4
-- LLVM IR instructions: 108 → 104
+- LLVM IR instructions: 150 → 164
 - Wall-clock speedups above 1x: 4/4
-- Median speedup: 1.58x
+- Median speedup: 1.57x
 - An LLVM pass can increase instruction counts while unrolling a loop;
   wall-clock time, not instruction count alone, is the decisive metric.

@@ -363,6 +363,23 @@ fn every_return_pops_the_root_frame() {
 }
 
 #[test]
+fn emits_stack_guard_in_every_function_prologue() {
+    let ir = generate_source("function f(n: number): number { return n; }");
+    assert!(ir.contains("@navascript_current_sp()"), "{ir}");
+    assert!(ir.contains("@navascript_stack_floor()"), "{ir}");
+    assert!(ir.contains("icmp uge i64"), "{ir}");
+    assert!(ir.contains(".overflow:"), "{ir}");
+    assert!(
+        ir.contains("call void @navascript_stack_overflow()"),
+        "{ir}"
+    );
+    assert!(
+        ir.contains("declare void @navascript_stack_overflow() noreturn"),
+        "{ir}"
+    );
+}
+
+#[test]
 fn emits_value_printer_for_aggregate_console_log() {
     let ir = generate_source(
         "let xs: number[] = [1, 2]; console.log(xs); let p = { x: 1 }; console.log(p);",

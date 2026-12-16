@@ -93,7 +93,8 @@ expansion items are delivered.
 | Exceptions | [~] | `tests/driver/native.rs`, `examples/exceptions.ns` | Phase 6; same-function `throw`/`try`/`catch`/`finally` run natively without a runtime ABI (ADR-0028); runtime bounds/field errors are still fatal |
 | `console.log` | [x] | `tests/driver/native.rs`, `examples/console_values.ns` | numbers (JavaScript `Number#toString` layout), booleans, strings and bigints print natively; arrays, objects, tagged `any` values and function values print a real representation via layout descriptors (ADR-0037); exactly one argument |
 | Memory management | [x] | `examples/gc.ns`, `examples/gc_pressure.ns`, `examples/gc_stress.ns`, `tests/runtime/runtime_test.c`, `tests/driver/native.rs` | precise non-moving mark-sweep with typed tracing and root frames; automatic at allocation pressure plus explicit `collect()`; debug and `--release` tested (ADR-0036) |
-| File I/O and process arguments | [x] | `examples/self_host_stdlib.ns`, `tests/driver/native.rs` | typed `read_file`, `write_file`, `get_argv` builtins (ADR-0033) |
+| File I/O and process arguments | [x] | `examples/self_host_stdlib.ns`, `tests/driver/native.rs` | typed `read_file`, `write_file`, `get_argv` builtins (ADR-0033); programs run unsandboxed with the caller's privileges |
+| Stack exhaustion | [x] | `examples/deep_recursion.ns`, `tests/driver/native.rs`, `tests/runtime/runtime_test.c` | prologue stack-pointer guard against an `RLIMIT_STACK` floor; diagnosed exit 1 instead of a host crash (ADR-0038); parser nesting separately capped |
 | Array growth helpers | [x] | `examples/self_host_stdlib.ns` | `array_push_number`, `array_push_string` return a new array |
 
 ## 4. Platform
@@ -159,6 +160,7 @@ the measured outcomes are linked from `docs/COMPATIBILITY_REPORT.md`:
 | Abrupt control flow in protected regions | `return`/`break`/`continue` inside try/catch/finally and `throw` inside catch/finally are diagnosed; `try` needs a catch clause | deferred |
 | Catch bindings | a type annotation is required and constrains throw types, unlike JavaScript's untyped `catch (e)` | deferred |
 | Runtime errors | bounds/field/runtime failures still terminate the process; they are not catchable exceptions | deferred |
+| Stack exhaustion | diagnosed by the stack-pointer guard (exit 1, ADR-0038) rather than a host crash; relies on `RLIMIT_STACK` and a descending main-thread stack, single-threaded only | documented |
 | `for-of` over general iterables | only arrays and strings are lowered (index-based); objects and custom iterables are unsupported | deferred |
 | Asynchronous suspension | promises are synchronous values; there is no event loop, microtask queue or suspension at `await` (ADR-0029) | deferred |
 | Promise combinators and methods | `.then`, `.catch`, `Promise.resolve` and `Promise.all` are not provided; promises come from `async function` only | deferred |

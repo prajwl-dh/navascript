@@ -29,6 +29,12 @@ void navascript_collect(void);
 double navascript_live_bytes(void);
 void navascript_runtime_error(const char *message);
 
+/* --------------------------- stack exhaustion --------------------------- */
+void navascript_stack_limit_init(void);
+uintptr_t navascript_stack_floor(void);
+uintptr_t navascript_current_sp(void);
+void navascript_stack_overflow(void);
+
 /* ------------------------------ numbers --------------------------------- */
 void navascript_format_number(double value, char *buffer, size_t capacity);
 char *navascript_number_to_string(double value);
