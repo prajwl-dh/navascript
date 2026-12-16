@@ -6,10 +6,13 @@ TypeScript. A feature is only marked supported when a test proves it.
 **Legend:** `[x]` supported + tested · `[~]` partial · `[ ]` not started ·
 `[-]` intentionally unsupported / divergent (with note)
 
-Last updated: 2026-12-15 — Phases 0–8 and Phase 8.1 are complete. Phase 7
+Last updated: 2026-12-15 — Phases 0–8 and Phase 8.1 are complete; Phase 9 has
+ported the lexer. Phase 7
 measured the matrix below against `tsc` + Node; Phase 8 measured speedups;
 Phase 8.1 added tagged `any`/unions and per-file diagnostics, and the runtime
 now uses precise typed GC with automatic and explicit collection (ADR-0036).
+A code-first audit (ADR-0037) fixed `console.log` value printing, truthiness,
+JavaScript number formatting, top-level statements and parenthesised types.
 Syntax, type-system, IR, codegen and native-execution entries are implemented
 and tested. The runtime provides strings, arrays, objects, closure environments
 and fatal error reporting; Phase 6 has delivered loops with
@@ -52,7 +55,7 @@ expansion items are delivered.
 | Optional properties (`field?: T`) | [x] | `tests/parser/`, `tests/typechecker/`, `tests/ir/`, `tests/driver/native.rs` | Phase 6; resolve to `T | null`, may be omitted from object literals; omitted reference fields are null-initialized |
 | Type aliases | [x] | `tests/parser/` + `tests/typechecker/` | chains and cycles handled in Phase 2 |
 | Unions / intersections | [~] | `tests/lexer/`, `tests/parser/`, `tests/typechecker/`, `tests/ir/`, `tests/codegen/`, `tests/driver/native.rs`, `examples/tagged_values.ns` | nullable reference unions and intersections as before; mixed-representation unions now use tagged values with explicit boxing (ADR-0034) |
-| Modules (`import`/`export`) | [~] | `tests/lexer/`, `tests/parser/`, `tests/typechecker/`, `tests/driver/native.rs` | Phase 6; import-graph resolution from the entry file with validated exports; one module-wide namespace, relative `.ns` paths only; diagnostics rendered against combined source (ADR-0026) |
+| Modules (`import`/`export`) | [~] | `tests/lexer/`, `tests/parser/`, `tests/typechecker/`, `tests/driver/native.rs` | Phase 6; import-graph resolution from the entry file with validated exports; one module-wide namespace, relative `.ns` paths only; diagnostics attributed to the originating file via `SourceMap` (ADR-0026/0034) |
 | Async/await, promises | [~] | `tests/lexer/`, `tests/parser/`, `tests/typechecker/`, `tests/ir/`, `tests/codegen/`, `tests/driver/native.rs` | Phase 6; `async function` returns a `Promise<T>` object and `await` unwraps it synchronously; no suspension, event loop, combinators or `.then`/`.catch` (ADR-0029) |
 | Decorators | [-] | — | Deferred; not in initial scope |
 | JSX (NavaScript `.nsx`, TypeScript `.tsx`) | [-] | — | Deferred |
@@ -88,7 +91,7 @@ expansion items are delivered.
 | Closures / function values | [x] | `tests/driver/native.rs`, `examples/closures.ns` | Phase 6; shared captured bindings, higher-order calls and nested closures run natively (ADR-0027) |
 | Async/await | [~] | `tests/driver/native.rs`, `examples/async_await.ns` | Phase 6; `async function` and `await` run natively with synchronous promise values (ADR-0029) |
 | Exceptions | [~] | `tests/driver/native.rs`, `examples/exceptions.ns` | Phase 6; same-function `throw`/`try`/`catch`/`finally` run natively without a runtime ABI (ADR-0028); runtime bounds/field errors are still fatal |
-| `console.log` | [~] | `tests/driver/native.rs` | numbers, booleans, strings and bigints print natively; object/array values are not meaningfully supported (raw bytes printed); no structured console representation is scheduled |
+| `console.log` | [x] | `tests/driver/native.rs`, `examples/console_values.ns` | numbers (JavaScript `Number#toString` layout), booleans, strings and bigints print natively; arrays, objects, tagged `any` values and function values print a real representation via layout descriptors (ADR-0037); exactly one argument |
 | Memory management | [x] | `examples/gc.ns`, `examples/gc_pressure.ns`, `examples/gc_stress.ns`, `tests/runtime/runtime_test.c`, `tests/driver/native.rs` | precise non-moving mark-sweep with typed tracing and root frames; automatic at allocation pressure plus explicit `collect()`; debug and `--release` tested (ADR-0036) |
 | File I/O and process arguments | [x] | `examples/self_host_stdlib.ns`, `tests/driver/native.rs` | typed `read_file`, `write_file`, `get_argv` builtins (ADR-0033) |
 | Array growth helpers | [x] | `examples/self_host_stdlib.ns` | `array_push_number`, `array_push_string` return a new array |
@@ -113,7 +116,7 @@ expansion items are delivered.
   (documented divergence) or `skip` (declared unsupported). Differ cases pin
   the measured Node output and the expected NavaScript outcome.
 - The committed report is `docs/COMPATIBILITY_REPORT.md`: 32 cases, 19 executed
-  (12 `match`, 7 `differ`), 13 skips, 0 failures. Regenerate it with
+  (13 `match`, 6 `differ`), 13 skips, 0 failures. Regenerate it with
   `python3 scripts/compat.py`; CI verifies it with `--check`.
 - Re-run on every milestone touching semantics; regressions must be investigated.
 - The reference is the runtime behaviour of tsc-emitted JavaScript. tsc's own
@@ -150,8 +153,8 @@ the measured outcomes are linked from `docs/COMPATIBILITY_REPORT.md`:
 | Virtual method dispatch | class methods are mangled direct calls; a base-typed reference calls the base implementation | deferred (ADR-0024) |
 | Class field initialisers | fields are declared without initialisers; assign them in a constructor | deferred (ADR-0024) |
 | Recursion via a captured arrow binding | a `const`/`let` arrow binding is not initialised when the arrow is created, so self-capture is unsupported; use a named function | Phase 6 (documented) |
-| Nullable function values | optional calls have no null branch because a callable value cannot be null; `console.log` of a function value is diagnosed | Phase 6 (documented) |
-| Nested function types in annotations | `() => (() => number)` hits a parser ambiguity; introduce a type alias (`type F = () => number`) instead | Phase 6 (documented) |
+| Nullable function values | optional calls have no null branch because a callable value cannot be null | Phase 6 (documented) |
+| Nested function types in annotations | supported since ADR-0037: parenthesised types group, so `() => (() => number)` and `(string \| null)[]` parse directly | done |
 | Cross-function exception unwinding | a `throw` must have a handler in the same function; throwing inside a called function or an arrow is diagnosed (ADR-0028) | deferred |
 | Abrupt control flow in protected regions | `return`/`break`/`continue` inside try/catch/finally and `throw` inside catch/finally are diagnosed; `try` needs a catch clause | deferred |
 | Catch bindings | a type annotation is required and constrains throw types, unlike JavaScript's untyped `catch (e)` | deferred |

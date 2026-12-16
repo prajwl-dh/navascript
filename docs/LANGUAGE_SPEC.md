@@ -6,7 +6,7 @@ and the intent to grow toward broad compatibility. Status values mirror
 
 > Full TypeScript compatibility is a long-term target. The Phase 7 compatibility
 > suite (`tests/compatibility/corpus/`, report in `docs/COMPATIBILITY_REPORT.md`)
-> measures a representative subset: 19 executed cases pass (12 matches and 7
+> measures a representative subset: 19 executed cases pass (13 matches and 6
 > documented divergences); 13 unsupported cases are skipped. Do not claim
 > compatibility beyond what that report and `COMPATIBILITY.md` prove.
 
@@ -22,7 +22,7 @@ and the intent to grow toward broad compatibility. Status values mirror
 ## 2. Lexical structure
 
 - [x] Keywords: `let`, `const`, `var`, `function`, `return`, `if`, `else`,
-  `true`, `false`, `null`, `void`, `type`, `interface`, `import`, `export`,
+  `true`, `false`, `null`, `any`, `void`, `type`, `interface`, `import`, `export`,
   `class`, `extends`, `new`, `this`, `super`, `while`, `do`, `for`, `break`,
   `continue`, `throw`, `try`, `catch`, `finally`, `async`, `await`.
 - [ ] Keyword `switch` (its feature is unimplemented; not yet recognized by the

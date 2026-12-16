@@ -565,7 +565,9 @@ a new number and references the old one. Keep entries short and factual.
 ## ADR-0027 — First-class functions and closures
 
 - **Date:** 2026-11-24
-- **Status:** Accepted (supersedes ADR-0019's named-initialiser restriction)
+- **Status:** Accepted (supersedes ADR-0019's named-initialiser restriction; the
+  `console.log` and parenthesised-type consequences below were superseded by
+  ADR-0037)
 - **Context:** The next Phase 6 priority item after modules is closures and
   higher-order functions (ADR-0015). ADR-0019 lowered arrow initialisers to
   named functions with direct calls, which cannot express a function stored in

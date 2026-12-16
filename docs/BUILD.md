@@ -4,13 +4,13 @@
 
 | Tool | Version used | Purpose |
 | --- | --- | --- |
-| macOS | 27.2.1, `arm64` | development and first release target |
-| Rust / Cargo | 1.100.0 (Homebrew) | bootstrap compiler (`nova0`) |
-| LLVM | 23.1.6 at `/opt/homebrew/opt/llvm` | optimization + native codegen (Phase 4+) |
+| macOS | 27.3, `arm64` | development and first release target |
+| Rust / Cargo | 1.100.1 (Homebrew) | bootstrap compiler (`nova0`) |
+| LLVM | 23.1.7 at `/opt/homebrew/opt/llvm` | optimization + native codegen (Phase 4+) |
 | Clang | Apple clang 21 (Command Line Tools) | native toolchain integration |
 | Git | 2.54.0 | version control |
 | Python 3 | 3.14.6 | test and compatibility harness scripts |
-| Node.js / TypeScript | 26.13.1 / 7.0.2 (`tsc`) | Phase 7 compatibility corpus only |
+| Node.js / TypeScript | 26.15.0 / 7.0.2 (`tsc`) | Phase 7 compatibility corpus only |
 | CMake | 4.5.1 (Homebrew) | available for future CMake/C++ builds |
 | Ninja | 1.13.2 (Homebrew) | available as a CMake generator |
 
@@ -74,9 +74,11 @@ remain in `compiler/`. Each test target calls only public interfaces:
 | `tests/driver/` | CLI argument parsing and the real `navascript` binary |
 | `tests/ir/` | lowering, verifier rejection cases, and textual IR output |
 | `tests/codegen/` | NavaScript IR → LLVM IR translation |
-| `tests/driver/native.rs` | end-to-end native compile + run (fibonacci, strings, arrays, objects, loops, `break`/`continue`, compound/updates/power/ternary, arrows, optional chaining, bigint, optional calls, generics, classes/inheritance, unions/intersections, modules, closures/higher-order functions with shared
-captures, exceptions, async/await, tagged `any`/unions, two-cycle collection,
-dynamic indices, runtime errors, debug/release) |
+| `tests/driver/native.rs` | end-to-end native compile + run (fibonacci, booleans, numbers, strings, arrays, objects, loops, `break`/`continue`, compound/updates/power/ternary, arrows, optional chaining, bigint, optional calls, generics, classes/inheritance, unions/intersections, modules, closures/higher-order functions with shared
+captures, exceptions, async/await, tagged `any`/unions, `console.log` value
+printing, top-level statements, precise GC including pressure/stress and
+automatic collection, dynamic indices, runtime/index errors, debug/release) |
+| `tests/selfhost/` | self-hosted lexer differential tests (`selfhost/lexer_main.ns` vs Rust `tokenize`) |
 | `tests/runtime/runtime_test.c` | C runtime unit tests, compiled and run by `tests/runtime/runtime.rs` |
 | `tests/compatibility/corpus.rs` | corpus integrity; every `match` case reaches valid IR; report coverage |
 | `tests/compatibility/test_compat.py` | harness validation, classification, pinned divergences, deterministic rendering, CLI façade |
@@ -84,7 +86,8 @@ dynamic indices, runtime errors, debug/release) |
 | `tests/benchmark/test_benchmark.py` | instruction counting, derived metrics, deterministic report rendering, CLI façade |
 
 `tests/runtime/` (C runtime unit tests) landed in Phase 5; `tests/compatibility/`
-landed in Phase 7 with the tsc/Node corpus; `tests/optimizer/` landed in Phase 8.
+landed in Phase 7 with the tsc/Node corpus; `tests/optimizer/` landed in Phase 8;
+`tests/selfhost/` landed in Phase 9 with the self-hosted lexer.
 `tests/codegen/` and `tests/driver/native.rs` landed in Phase 4. The runners are
 in `scripts/`:
 
@@ -164,7 +167,7 @@ compiler/
 
 runtime/
   navascript_runtime.h/.c         ABI header and process entry point
-  memory/ bigint/ strings/ arrays/ objects/ io/ console/   one source per concern
+  memory/ bigint/ strings/ arrays/ objects/ io/ unicode/ console/   one source per concern
 ```
 
 The front end (lexer → AST → type checker → IR) must not depend on LLVM. Only

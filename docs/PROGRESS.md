@@ -42,16 +42,16 @@ Phase 6's expanded compatibility suite was delivered as the Phase 7 corpus.
 
 ---
 
-## 2. Environment inventory (verified 2026-11-21)
+## 2. Environment inventory (verified 2026-12-15)
 
 | Tool | Required | Found | Status | Notes |
 | --- | --- | --- | --- | --- |
-| macOS | first-class target | 27.2.1 (26B131) | OK | Apple Silicon |
+| macOS | first-class target | 27.3 (26C62) | OK | Apple Silicon |
 | CPU arch | detect, do not hardcode | `arm64` | OK | Backend must auto-detect |
-| Rust / Cargo | bootstrap compiler | 1.100.0 (Homebrew) | OK | Installed via Homebrew, **no `rustup`** |
+| Rust / Cargo | bootstrap compiler | 1.100.1 (Homebrew) | OK | Installed via Homebrew, **no `rustup`** |
 | rustfmt | formatting | 1.11.0 | OK | |
 | clippy | linting | 0.1.100 | OK | |
-| LLVM | optimization + codegen | 23.1.6 | OK | `/opt/homebrew/opt/llvm` |
+| LLVM | optimization + codegen | 23.1.7 | OK | `/opt/homebrew/opt/llvm` |
 | LLVM targets | AArch64 required, X86 later | AArch64 + X86 + many more | OK | Host target `arm64-apple-darwin` |
 | LLVM tools | llc, opt, llvm-as, llvm-dis, llvm-link | all present | OK | In `/opt/homebrew/opt/llvm/bin` |
 | Clang | native toolchain | Apple clang 21.0.0 | OK | Command Line Tools at `/Library/Developer/CommandLineTools` |
@@ -83,7 +83,8 @@ navascript/
 ├── runtime/           # navascript_runtime.h/.c + memory/ strings/ arrays/
 │                      # objects/ io/ unicode/ console/ (one source per concern)
 ├── tests/             # ast, diagnostics, lexer, parser, symbol, typechecker,
-│                      # ir, codegen, driver, runtime, selfhost
+│                      # ir, codegen, driver, runtime, optimizer, compatibility,
+│                      # benchmark, selfhost
 ├── docs/              # ROADMAP, ARCHITECTURE, LANGUAGE_SPEC, COMPATIBILITY,
 │                      # DECISIONS, DESIGN, PROGRESS, BUILD; bootstrap
 │                      # strategy lives in ROADMAP Phase 10
@@ -234,9 +235,11 @@ limitations for every milestone.
 - [x] Harness against official `tsc` + Node — `scripts/compat.py` (CLI),
   `scripts/compat_core.py` (discovery/execution/classification) and
   `scripts/compat_report.py` (deterministic Markdown)
-- [x] Type checking / inference / runtime behavior tests — 12 `match` cases
-  spanning arithmetic, strings, collections, functions/recursion, control flow,
-  structural types, classes, generics, closures, exceptions and async/await
+- [x] Type checking / inference / runtime behavior tests — 13 `match` cases
+  (12 at Phase 7 exit; `float_format` joined them when ADR-0037 aligned number
+  formatting with Node) spanning arithmetic, strings, collections,
+  functions/recursion, control flow, structural types, classes, generics,
+  closures, exceptions and async/await
 - [x] Module resolution, stdlib, JS interop tests — extensionless relative
   imports (`match`), `Math` and CommonJS interop (`differ`), plus `.d.ts`,
   package resolution, namespaces and stdlib-surface skips
@@ -308,7 +311,7 @@ limitations for every milestone.
 - [x] Rust compiler remains functional throughout
 - **Current evidence:** `tests/selfhost/lexer.rs` compiles
   `selfhost/lexer_main.ns` natively and compares its deterministic token/error
-  dump with Rust `navascript_lexer::tokenize` on 35 targeted inputs and all 70
+  dump with Rust `navascript_lexer::tokenize` on 34 targeted inputs and all 76
   repository `.ns` files under `examples/`, `benchmarks/`, `selfhost/` and
   `tests/compatibility/corpus/`; `cargo test --workspace` (305 passed) and the
   runtime Unicode classification assertions succeed.
@@ -1182,6 +1185,29 @@ limitations for every milestone.
   formatting/truthiness/`char_class`.
 - Verified: fmt, clippy `-D warnings`, `cargo test --workspace` (327 passed),
   8 compatibility + 4 benchmark Python tests, and both report `--check` gates.
+
+### 2026-12-15 — Documentation accuracy audit (post-ADR-0037)
+- Read every Markdown document in full and cross-checked each factual claim
+  against the code, corpus JSON, toolchain and generated reports; suspected
+  items were confirmed with compile-and-run probes before editing.
+- Corrected: corpus split (13 `match` / 6 `differ`) in LANGUAGE_SPEC,
+  COMPATIBILITY and ROADMAP; `console.log` row and nested-function-type /
+  nullable-callable register rows in COMPATIBILITY (ADR-0037 omitted there);
+  module-diagnostics note (SourceMap attribution); missing `any` keyword in
+  LANGUAGE_SPEC; toolchain versions (macOS 27.3, Rust 1.100.1, LLVM 23.1.7,
+  Node 26.15.0); `unicode/` in BUILD/ARCHITECTURE layouts; `tests/selfhost/`
+  rows; PROGRESS environment inventory, skeleton and Phase 7/9 evidence
+  (34 targeted lexer inputs, 76 scanned `.ns` files); ROADMAP Phase 1
+  `FileId` limitation and Phase 6 nested-type limitation; DESIGN status line;
+  ADR-0027 status now marks its console.log/parenthesised-type consequences
+  superseded by ADR-0037.
+- Verified accurate and unchanged: README, runtime ABI table (all header
+  functions present), promise/async-arrow/nullable-`?.` diagnoses, binary
+  version string, clang/llc optimization flags, helper scripts, crate counts
+  and dependency directions. Dated work-log entries and ADR decision texts
+  remain point-in-time records.
+- Verified: `python3 scripts/compat.py --check` and
+  `python3 scripts/benchmark.py --check` both pass; no code changed.
 
 ---
 

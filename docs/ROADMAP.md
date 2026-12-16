@@ -121,7 +121,10 @@ Before a phase is marked complete in `PROGRESS.md`:
   and closures were delivered in Phase 6 (see `PROGRESS.md`).
 - JSX (`.nsx`) not supported.
 - No `DiagnosticSink` trait yet: only one adapter exists (the returned value).
-- Multi-file parsing is deferred; `Span` carries `FileId(0)` for now.
+- Multi-file support arrived in Phase 6 (ADR-0026): sources are concatenated
+  and parsed as one program with parser spans stamped `FileId(0)`; diagnostics
+  are attributed to the originating file via `SourceMap` (ADR-0034), while
+  names still share one namespace.
 
 ---
 
@@ -308,8 +311,7 @@ deferred by ADR-0015; they are not Phase 5 tasks.
   originating file via `SourceMap`, but names still share one namespace;
   `.d.ts` and package resolution are out of scope. Closures capture shared cells
   (ADR-0027), but a binding cannot be captured before it is initialised, so
-  recursion must use a named function; parenthesised nested function types in
-  annotations need a type alias. Exceptions are handled within one function
+  recursion must use a named function. Exceptions are handled within one function
   (ADR-0028): a `throw` cannot cross a function boundary, `return`/`break`/
   `continue` out of protected regions and `throw` in catch/finally are
   diagnosed, catch bindings require a type annotation, and `try` requires a
@@ -335,7 +337,7 @@ deferred by ADR-0015; they are not Phase 5 tasks.
 
 **Tests**
 - Reproducible corpus run with pass/fail/skip counts — 19 executed cases
-  (12 `match`, 7 `differ`), 13 declared skips, 0 failures; `tests/compatibility/`
+  (13 `match`, 6 `differ`), 13 declared skips, 0 failures; `tests/compatibility/`
   holds 3 Rust and 8 Python harness tests.
 - Known-difference tests documenting intentional divergences — each pins the
   measured Node output and the expected NavaScript outcome.

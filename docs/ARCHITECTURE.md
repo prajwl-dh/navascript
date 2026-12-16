@@ -72,7 +72,7 @@ dependency-free leaf shared with the type checker and IR lowering.
 | Codegen | `compiler/codegen/` | IR → textual LLVM IR; no LLVM bindings (ADR-0004) | ir |
 | Build | `compiler/driver/src/build.rs` | llc/clang invocation, host triple query | codegen, external tools |
 | Driver | `compiler/driver/` | CLI, orchestration, link invocation | all above |
-| Runtime | `runtime/` | Precise typed mark-sweep GC with automatic/explicit collection (ADR-0033/0036), tagged values, bigint helpers, strings, arrays, objects, stdlib I/O (`io/`) and console; closure environments reuse the object ABI (ADR-0027) | codegen ABI contract |
+| Runtime | `runtime/` | Precise typed mark-sweep GC with automatic/explicit collection (ADR-0033/0036), tagged values, bigint helpers, strings, arrays, objects, stdlib I/O (`io/`), Unicode classification (`unicode/`) and console; closure environments reuse the object ABI (ADR-0027) | codegen ABI contract |
 | Tests | `tests/` | Tests for every public interface, plus the Phase 7 tsc/Node compatibility corpus | — |
 
 All tests live in the top-level `tests/` tree (ADR-0012); each module has a
@@ -101,7 +101,7 @@ end-to-end collection, closure and exception tests.
 
 ## 4. LLVM strategy
 
-LLVM 23.1.6 is installed at `/opt/homebrew/opt/llvm` with AArch64 and X86
+LLVM 23.1.7 is installed at `/opt/homebrew/opt/llvm` with AArch64 and X86
 targets built. ADR-0004 resolved the integration choice in Phase 4; the options
 considered were:
 
@@ -122,9 +122,10 @@ hardcoded to ARM64. The driver owns tool discovery and build errors.
 compiler/     source modules + Cargo crates (workspace); each crate has one
               public façade (lib.rs) and private implementation modules
 runtime/      navascript_runtime.h/.c plus memory/, bigint/, strings/, arrays/,
-              objects/, io/, console/ — one source directory per runtime concern
+              objects/, io/, unicode/, console/ — one source directory per runtime concern
 tests/        ast, diagnostics, lexer, parser, symbol, typechecker, ir, codegen,
-              driver, runtime, optimizer, compatibility (32-case corpus), benchmark
+              driver, runtime, optimizer, compatibility (32-case corpus), benchmark,
+              selfhost
 docs/         this documentation set
 examples/     sample .ns programs, starting with fibonacci.ns
 benchmarks/   .ns programs for the Phase 8 baseline/optimized comparison
