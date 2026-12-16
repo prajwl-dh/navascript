@@ -1,0 +1,36 @@
+// Differential-test driver for the self-hosted lexer.
+// Usage: lexer_dump <input-file>
+// Prints one deterministic line per token and error for comparison with Rust.
+
+import { Lexed, tokenize } from "./lexer.ns";
+
+function hex_encode(value: string): string {
+    let out: string = "";
+    for (let i = 0; i < value.length; i = i + 1) {
+        let byte: number = str_char_code_at(value, i);
+        let high: number = (byte - byte % 16) / 16;
+        let low: number = byte % 16;
+        out = out + str_slice("0123456789abcdef", high, high + 1)
+            + str_slice("0123456789abcdef", low, low + 1);
+    }
+    return out;
+}
+
+let args: string[] = get_argv();
+let source: string = read_file(args[0]);
+let result: Lexed = tokenize(source);
+for (let i = 0; i < result.kinds.length; i = i + 1) {
+    console.log(
+        "T " + result.kinds[i]
+        + " " + result.starts[i]
+        + " " + result.ends[i]
+        + " " + hex_encode(result.lexemes[i])
+    );
+}
+for (let i = 0; i < result.error_starts.length; i = i + 1) {
+    console.log(
+        "E " + result.error_starts[i]
+        + " " + result.error_ends[i]
+        + " " + hex_encode(result.error_messages[i])
+    );
+}

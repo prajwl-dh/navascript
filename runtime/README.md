@@ -2,7 +2,7 @@
 
 The native backend emits calls into the C runtime sources under `runtime/`:
 `navascript_runtime.h` declares the ABI, `navascript_runtime.c` is only the process entry
-point, and `memory/`, `bigint/`, `strings/`, `arrays/`, `objects/`, `io/` and
+point, and `memory/`, `bigint/`, `strings/`, `arrays/`, `objects/`, `io/`, `unicode/` and
 `console/` each implement one concern. This is the contract between `navascript-codegen` and the
 runtime; keep both in sync. `navascript-codegen::RUNTIME_FILES` embeds these sources
 for the driver's build pipeline.
@@ -45,6 +45,7 @@ for the driver's build pipeline.
 | `double navascript_str_index_of(const char *, const char *)` | substring search |
 | `double navascript_str_char_code_at(const char *, double)` | byte at index (-1 if absent) |
 | `double navascript_str_compare(const char *, const char *)` | lexicographic ordering |
+| `double navascript_char_class(double)` | Unicode flags: 1 whitespace, 2 alphabetic, 4 numeric |
 | `int64_t navascript_number_index(double)` | validated array/string index |
 | `NavaScriptArray *navascript_array_push_number(NavaScriptArray *, double)` | grown number array |
 | `NavaScriptArray *navascript_array_push_string(NavaScriptArray *, const char *)` | grown string array |

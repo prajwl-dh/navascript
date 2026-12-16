@@ -5,10 +5,10 @@ completed task. Anything marked `[~]` or `[!]` should have a note in the
 [Work log](#work-log) explaining what is happening.
 
 - **Status key:** `[ ]` not started · `[~]` in progress · `[x]` done · `[!]` blocked
-- **Last updated:** 2026-11-25
-- **Current phase:** Phase 8.1 (Pre-bootstrap Representation Hardening) complete:
-  tagged `any`/mixed unions, conservative GC and per-file diagnostic attribution
-  are implemented and tested; Phases 0–8 are also complete. Phase 9 is next.
+- **Last updated:** 2026-12-15
+- **Current phase:** Phase 9 (Self-hosting) in progress: the lexer is ported to
+  NavaScript in `selfhost/lexer.ns` with differential tests against the Rust
+  lexer; Phases 0–8 and 8.1 are complete. The parser is next.
 - **Tracking doc owner:** OpenCode agent (this project)
 
 ---
@@ -32,13 +32,13 @@ completed task. Anything marked `[~]` or `[!]` should have a note in the
 | Phase 8 — Optimization | [x] Complete (IR passes, LLVM pipelines, escape analysis, 4-benchmark report) |
 | Pre-bootstrap audit | [x] Complete (provable bugs fixed, stdlib/argv/file I/O added, gaps recorded) |
 | Phase 8.1 — Representation hardening | [x] Complete (tagged any/unions, conservative GC, per-file diagnostics) |
-| Phase 9 — Self-hosting | [ ] Not started |
+| Phase 9 — Self-hosting | [~] In progress (self-hosted lexer complete; parser next) |
 | Phase 10 — Bootstrap | [ ] Not started |
 | Phase 11 — Production readiness | [ ] Not started |
 
 **Overall:** Phases 0–8 and 8.1 (10 milestones) are complete; Phase 9
-(Self-hosting) is next. Phase 6's expanded compatibility suite was delivered
-as the Phase 7 corpus.
+(Self-hosting) is in progress with the lexer ported and differentially tested.
+Phase 6's expanded compatibility suite was delivered as the Phase 7 corpus.
 
 ---
 
@@ -78,10 +78,12 @@ navascript/
 ├── compiler/          # Rust compiler crates (one public façade per crate)
 │   ├── lexer/ parser/ ast/ symbol/ semantic/ typechecker/
 │   ├── ir/ optimizer/ codegen/ driver/
+├── selfhost/          # NavaScript compiler sources (Phase 9: lexer.ns,
+│                      # lexer_main.ns)
 ├── runtime/           # navascript_runtime.h/.c + memory/ strings/ arrays/
-│                      # objects/ console/ (one source per concern)
+│                      # objects/ io/ unicode/ console/ (one source per concern)
 ├── tests/             # ast, diagnostics, lexer, parser, symbol, typechecker,
-│                      # ir, codegen, driver, runtime
+│                      # ir, codegen, driver, runtime, selfhost
 ├── docs/              # ROADMAP, ARCHITECTURE, LANGUAGE_SPEC, COMPATIBILITY,
 │                      # DECISIONS, DESIGN, PROGRESS, BUILD; bootstrap
 │                      # strategy lives in ROADMAP Phase 10
@@ -290,8 +292,26 @@ limitations for every milestone.
   share one namespace (ADR-0034).
 
 ### Phase 9 — Self-hosting (rewrite in NavaScript)
-- [ ] Lexer → Parser → AST → Symbol table → Semantic → Type checker → IR → Driver
-- [ ] Rust compiler remains functional throughout
+- [x] Lexer — `selfhost/lexer.ns` (`tokenize(source: string) -> Lexed`) mirrors
+  Rust token kinds, lexemes, byte spans and error messages; `char_class` in the
+  runtime supplies Rust-compatible Unicode classification. Done 2026-12-15.
+- [ ] Parser
+- [ ] AST structures
+- [ ] Symbol table
+- [ ] Semantic analyzer
+- [ ] Type checker
+- [ ] IR generation
+- [ ] Compiler driver
+- [x] Rust compiler remains functional throughout
+- **Current evidence:** `tests/selfhost/lexer.rs` compiles
+  `selfhost/lexer_main.ns` natively and compares its deterministic token/error
+  dump with Rust `navascript_lexer::tokenize` on 35 targeted inputs and all 70
+  repository `.ns` files under `examples/`, `benchmarks/`, `selfhost/` and
+  `tests/compatibility/corpus/`; `cargo test --workspace` (305 passed) and the
+  runtime Unicode classification assertions succeed.
+- **Known limitations:** the self-hosted lexer reads UTF-8 source through
+  NUL-terminated NavaScript strings, so embedded NUL bytes are unsupported;
+  `char_class` tables track the Rust toolchain's Unicode version.
 - **Exit condition:** substantial portion of compiler written in NavaScript.
 
 ### Phase 10 — Bootstrap
@@ -1111,12 +1131,30 @@ limitations for every milestone.
 - Verified: fmt, clippy `-D warnings`, `cargo test --workspace` (304 passed),
   8 compatibility + 4 benchmark Python tests, and both report `--check` gates.
 
+### 2026-12-15 — Phase 9 (self-hosted lexer port)
+- Added `selfhost/lexer.ns` with the self-hosted `tokenize(source: string)`
+  seam returning a `Lexed` object of parallel token/error arrays. Token kind
+  numbers follow Rust `TokenKind` discriminant order; spans are half-open UTF-8
+  byte offsets; diagnostics use the same messages and escape validation.
+- Added the `char_class(code: number): number` runtime builtin backed by
+  generated Unicode ranges in `runtime/unicode/unicode.c` (flags: 1 whitespace,
+  2 alphabetic, 4 numeric) so non-ASCII identifiers and whitespace match Rust's
+  `char` methods. Wired it through the type checker, runtime header/declarations
+  and runtime tests.
+- Added `selfhost/lexer_main.ns`, a deterministic token/error dump driver, and
+  `tests/selfhost/lexer.rs`, which compiles that driver to a native executable
+  and compares it with Rust `navascript_lexer::tokenize` on 35 targeted inputs
+  plus all 70 `.ns` files under `examples/`, `benchmarks/`, `selfhost/` and
+  `tests/compatibility/corpus/`. No differences were found.
+- Verified: fmt, clippy `-D warnings`, `cargo test --workspace` (305 passed),
+  8 compatibility + 4 benchmark Python tests, and both report `--check` gates.
+
 ---
 
 ## 6. Next actions (in order)
 
-1. Phase 8.1 is complete: `any`, mixed unions and conservative GC are tested.
-   Phase 9 (Self-hosting) can start with the lexer port.
+1. Continue Phase 9 with the parser port in NavaScript, consuming the
+   self-hosted lexer's token stream and matching Rust parser diagnostics.
 2. Per-file name scoping is still unimplemented; ported code must not rely on
    it. It remains recorded in `COMPATIBILITY.md` §6.
 3. Add x86-64 target validation once LLVM targets beyond the host are needed.

@@ -208,7 +208,8 @@ code 1.
   Phase 11.
 - NavaScript source can call typed builtins `read_file`, `write_file`,
   `get_argv`, `str_slice`, `str_index_of`, `str_char_code_at`, `str_compare`,
-  `array_push_number` and `array_push_string` (ADR-0033), plus tagged-value
+  `array_push_number` and `array_push_string` (ADR-0033), `char_class` for
+  Rust-compatible Unicode classification (ADR-0035), plus tagged-value
   (`to_any_*`, `as_*`, `tag_of`) and GC (`collect`, `live_bytes`) builtins
   (ADR-0034).
 - Debug builds apply IR folding/DCE only and use `llc -O0`; source-level debug

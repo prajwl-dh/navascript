@@ -1,0 +1,650 @@
+// Self-hosted NavaScript lexer (Phase 9).
+//
+// Mirrors the Rust `navascript-lexer` seam: `tokenize(source: string)` returns
+// token and error arrays with half-open byte spans. Token kind numbers match
+// Rust `TokenKind` discriminant order (0 Ident .. 77 Eof), so the two
+// implementations can be compared directly.
+
+// Token kinds used below:
+// 0 Ident, 1 Number, 2 BigInt, 3 String,
+// 4 Let, 5 Const, 6 Var, 7 Function, 8 Return, 9 If, 10 Else, 11 True,
+// 12 False, 13 Null, 14 Any, 15 Void, 16 Type, 17 Interface, 18 Import,
+// 19 Export, 20 Class, 21 Extends, 22 New, 23 This, 24 Super, 25 While,
+// 26 Do, 27 For, 28 Break, 29 Continue, 30 Throw, 31 Try, 32 Catch,
+// 33 Finally, 34 Async, 35 Await,
+// 36 LParen, 37 RParen, 38 LBrace, 39 RBrace, 40 LBracket, 41 RBracket,
+// 42 Comma, 43 Semicolon, 44 Colon, 45 Dot, 46 QuestionDot, 47 Plus,
+// 48 Minus, 49 Star, 50 Slash, 51 Percent, 52 StarStar, 53 PlusPlus,
+// 54 MinusMinus, 55 PlusEq, 56 MinusEq, 57 StarEq, 58 SlashEq,
+// 59 PercentEq, 60 Question, 61 Eq, 62 Arrow, 63 EqEq, 64 StrictEq,
+// 65 Bang, 66 BangEq, 67 StrictNotEq, 68 Lt, 69 Le, 70 Gt, 71 Ge,
+// 72 AndAnd, 73 OrOr, 74 Amp, 75 Pipe, 76 Unknown, 77 Eof.
+
+export class Lexed {
+    kinds: number[];
+    lexemes: string[];
+    starts: number[];
+    ends: number[];
+    error_starts: number[];
+    error_ends: number[];
+    error_messages: string[];
+
+    constructor() {
+        this.kinds = [];
+        this.lexemes = [];
+        this.starts = [];
+        this.ends = [];
+        this.error_starts = [];
+        this.error_ends = [];
+        this.error_messages = [];
+    }
+}
+
+function code_at(source: string, index: number): number {
+    if (index < 0 || index >= source.length) {
+        return -1;
+    }
+    let first: number = str_char_code_at(source, index);
+    if (first < 128) {
+        return first;
+    }
+    let second: number = str_char_code_at(source, index + 1);
+    if (first < 224) {
+        return (first - 192) * 64 + (second - 128);
+    }
+    let third: number = str_char_code_at(source, index + 2);
+    if (first < 240) {
+        return (first - 224) * 4096 + (second - 128) * 64 + (third - 128);
+    }
+    let fourth: number = str_char_code_at(source, index + 3);
+    return (first - 240) * 262144
+        + (second - 128) * 4096
+        + (third - 128) * 64
+        + (fourth - 128);
+}
+
+function utf8_length(code: number): number {
+    if (code < 128) {
+        return 1;
+    }
+    if (code < 2048) {
+        return 2;
+    }
+    if (code < 65536) {
+        return 3;
+    }
+    return 4;
+}
+
+function is_whitespace(code: number): boolean {
+    if (code < 128) {
+        return code == 32 || (code >= 9 && code <= 13);
+    }
+    return char_class(code) % 2 == 1;
+}
+
+function is_ident_start(code: number): boolean {
+    if (code == 95 || code == 36) {
+        return true;
+    }
+    if (code < 128) {
+        return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+    }
+    return char_class(code) % 4 >= 2;
+}
+
+function is_ident_continue(code: number): boolean {
+    if (code == 95 || code == 36) {
+        return true;
+    }
+    if (code < 128) {
+        return (code >= 48 && code <= 57)
+            || (code >= 65 && code <= 90)
+            || (code >= 97 && code <= 122);
+    }
+    let flags: number = char_class(code);
+    return flags % 4 >= 2 || flags >= 4;
+}
+
+function is_ascii_digit(code: number): boolean {
+    return code >= 48 && code <= 57;
+}
+
+function is_hex_digit(code: number): boolean {
+    return (code >= 48 && code <= 57)
+        || (code >= 65 && code <= 70)
+        || (code >= 97 && code <= 102);
+}
+
+function is_digit_in_radix(code: number, radix: number): boolean {
+    if (code >= 48 && code <= 57) {
+        return code - 48 < radix;
+    }
+    if (code >= 65 && code <= 90) {
+        return code - 65 + 10 < radix;
+    }
+    if (code >= 97 && code <= 122) {
+        return code - 97 + 10 < radix;
+    }
+    return false;
+}
+
+function keyword(word: string): number {
+    if (word == "let") { return 4; }
+    if (word == "const") { return 5; }
+    if (word == "var") { return 6; }
+    if (word == "function") { return 7; }
+    if (word == "return") { return 8; }
+    if (word == "if") { return 9; }
+    if (word == "else") { return 10; }
+    if (word == "true") { return 11; }
+    if (word == "false") { return 12; }
+    if (word == "null") { return 13; }
+    if (word == "any") { return 14; }
+    if (word == "void") { return 15; }
+    if (word == "type") { return 16; }
+    if (word == "interface") { return 17; }
+    if (word == "import") { return 18; }
+    if (word == "export") { return 19; }
+    if (word == "class") { return 20; }
+    if (word == "extends") { return 21; }
+    if (word == "new") { return 22; }
+    if (word == "this") { return 23; }
+    if (word == "super") { return 24; }
+    if (word == "while") { return 25; }
+    if (word == "do") { return 26; }
+    if (word == "for") { return 27; }
+    if (word == "break") { return 28; }
+    if (word == "continue") { return 29; }
+    if (word == "throw") { return 30; }
+    if (word == "try") { return 31; }
+    if (word == "catch") { return 32; }
+    if (word == "finally") { return 33; }
+    if (word == "async") { return 34; }
+    if (word == "await") { return 35; }
+    return 0;
+}
+
+class Scanner {
+    source: string;
+    pos: number;
+    kinds: number[];
+    lexemes: string[];
+    starts: number[];
+    ends: number[];
+    error_starts: number[];
+    error_ends: number[];
+    error_messages: string[];
+
+    constructor(source: string) {
+        this.source = source;
+        this.pos = 0;
+        this.kinds = [];
+        this.lexemes = [];
+        this.starts = [];
+        this.ends = [];
+        this.error_starts = [];
+        this.error_ends = [];
+        this.error_messages = [];
+    }
+
+    at(index: number): number {
+        return code_at(this.source, index);
+    }
+
+    at_offset(offset: number): number {
+        return code_at(this.source, this.pos + offset);
+    }
+
+    peek(): number {
+        return code_at(this.source, this.pos);
+    }
+
+    advance_char(): void {
+        let code: number = this.peek();
+        if (code >= 0) {
+            this.pos = this.pos + utf8_length(code);
+        }
+    }
+
+    starts_with(text: string): boolean {
+        if (this.pos + text.length > this.source.length) {
+            return false;
+        }
+        for (let i = 0; i < text.length; i = i + 1) {
+            if (str_char_code_at(this.source, this.pos + i) != str_char_code_at(text, i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    push(kind: number, start: number): void {
+        this.kinds = array_push_number(this.kinds, kind);
+        this.lexemes = array_push_string(
+            this.lexemes,
+            str_slice(this.source, start, this.pos)
+        );
+        this.starts = array_push_number(this.starts, start);
+        this.ends = array_push_number(this.ends, this.pos);
+    }
+
+    error(start: number, end: number, message: string): void {
+        this.error_starts = array_push_number(this.error_starts, start);
+        this.error_ends = array_push_number(this.error_ends, end);
+        this.error_messages = array_push_string(this.error_messages, message);
+    }
+
+    run(): void {
+        while (this.pos < this.source.length) {
+            let code: number = this.peek();
+            if (is_whitespace(code)) {
+                this.advance_char();
+                continue;
+            }
+            if (this.starts_with("//")) {
+                this.skip_line_comment();
+                continue;
+            }
+            if (this.starts_with("/*")) {
+                this.skip_block_comment();
+                continue;
+            }
+            if (is_ident_start(code)) {
+                this.lex_ident_or_keyword();
+                continue;
+            }
+            if (is_ascii_digit(code)) {
+                this.lex_number();
+                continue;
+            }
+            if (code == 34 || code == 39) {
+                this.lex_string();
+                continue;
+            }
+            this.lex_operator_or_unknown();
+        }
+        let end: number = this.source.length;
+        this.kinds = array_push_number(this.kinds, 77);
+        this.lexemes = array_push_string(this.lexemes, "");
+        this.starts = array_push_number(this.starts, end);
+        this.ends = array_push_number(this.ends, end);
+    }
+
+    skip_line_comment(): void {
+        while (this.pos < this.source.length) {
+            let code: number = this.peek();
+            this.advance_char();
+            if (code == 10) {
+                break;
+            }
+        }
+    }
+
+    skip_block_comment(): void {
+        let start: number = this.pos;
+        this.pos = this.pos + 2;
+        while (this.pos < this.source.length && !this.starts_with("*/")) {
+            this.advance_char();
+        }
+        if (this.starts_with("*/")) {
+            this.pos = this.pos + 2;
+        } else {
+            this.error(start, this.pos, "unterminated block comment");
+        }
+    }
+
+    lex_ident_or_keyword(): void {
+        let start: number = this.pos;
+        while (this.pos < this.source.length && is_ident_continue(this.peek())) {
+            this.advance_char();
+        }
+        let word: string = str_slice(this.source, start, this.pos);
+        this.push(keyword(word), start);
+    }
+
+    lex_digits(radix: number): void {
+        while (this.pos < this.source.length) {
+            let code: number = this.peek();
+            let digit: boolean = is_digit_in_radix(code, radix);
+            let separator: boolean = false;
+            if (code == 95 && this.pos + 1 < this.source.length) {
+                let next: number = this.at(this.pos + 1);
+                if (is_digit_in_radix(next, radix)) {
+                    separator = true;
+                }
+            }
+            if (digit || separator) {
+                this.advance_char();
+            } else {
+                break;
+            }
+        }
+    }
+
+    bigint_suffix_valid(): boolean {
+        let next_index: number = this.pos + 1;
+        if (next_index >= this.source.length) {
+            return true;
+        }
+        return !is_ident_continue(this.at(next_index));
+    }
+
+    push_number(start: number, integer: boolean): void {
+        let bigint: boolean = false;
+        if (this.pos < this.source.length && this.peek() == 110) {
+            if (integer && this.bigint_suffix_valid()) {
+                bigint = true;
+                this.advance_char();
+            } else if (this.bigint_suffix_valid()) {
+                this.advance_char();
+                this.error(
+                    this.pos - 1,
+                    this.pos,
+                    "bigint literals must be integers"
+                );
+            }
+        }
+        if (bigint) {
+            this.push(2, start);
+        } else {
+            this.push(1, start);
+        }
+    }
+
+    radix_at_start(): number {
+        if (this.peek() != 48 || this.pos + 1 >= this.source.length) {
+            return 0;
+        }
+        let next: number = this.at(this.pos + 1);
+        if (next == 120 || next == 88) {
+            return 16;
+        }
+        if (next == 98 || next == 66) {
+            return 2;
+        }
+        if (next == 111 || next == 79) {
+            return 8;
+        }
+        return 0;
+    }
+
+    lex_number(): void {
+        let start: number = this.pos;
+        let radix: number = this.radix_at_start();
+        if (radix != 0) {
+            this.pos = this.pos + 2;
+            let digits_start: number = this.pos;
+            this.lex_digits(radix);
+            if (this.pos == digits_start) {
+                this.error(
+                    start,
+                    this.pos,
+                    "radix literal has no digits in base " + radix
+                );
+            }
+            this.push_number(start, true);
+            return;
+        }
+        this.lex_digits(10);
+        let integer: boolean = true;
+        if (this.peek() == 46
+            && this.pos + 1 < this.source.length
+            && is_ascii_digit(this.at(this.pos + 1))) {
+            integer = false;
+            this.advance_char();
+            while (this.pos < this.source.length && is_ascii_digit(this.peek())) {
+                this.advance_char();
+            }
+        }
+        let exponent: number = this.peek();
+        if (exponent == 101 || exponent == 69) {
+            let save: number = this.pos;
+            this.advance_char();
+            let sign: number = this.peek();
+            if (sign == 43 || sign == 45) {
+                this.advance_char();
+            }
+            if (this.pos < this.source.length && is_ascii_digit(this.peek())) {
+                integer = false;
+                while (this.pos < this.source.length && is_ascii_digit(this.peek())) {
+                    this.advance_char();
+                }
+            } else {
+                this.pos = save;
+            }
+        }
+        this.push_number(start, integer);
+    }
+
+    consume_hex_digits(count: number): number {
+        let digits: number = 0;
+        let index: number = 0;
+        while (index < count) {
+            if (this.pos >= this.source.length || !is_hex_digit(this.peek())) {
+                break;
+            }
+            this.advance_char();
+            digits = digits + 1;
+            index = index + 1;
+        }
+        return digits;
+    }
+
+    consume_escape(start: number): void {
+        if (this.pos >= this.source.length) {
+            this.error(start, this.pos, "unterminated escape sequence");
+            return;
+        }
+        let code: number = this.peek();
+        if (code == 117) {
+            this.advance_char();
+            if (this.pos < this.source.length && this.peek() == 123) {
+                this.advance_char();
+                let digits: number = 0;
+                let closed: boolean = false;
+                while (this.pos < this.source.length) {
+                    let ch: number = this.peek();
+                    this.advance_char();
+                    if (ch == 125) {
+                        closed = true;
+                        break;
+                    }
+                    if (is_hex_digit(ch)) {
+                        digits = digits + 1;
+                    }
+                }
+                if (!closed || digits == 0) {
+                    this.error(start, this.pos, "invalid \\u escape");
+                }
+            } else {
+                let digits: number = this.consume_hex_digits(4);
+                if (digits != 4) {
+                    this.error(start, this.pos, "invalid \\u escape");
+                }
+            }
+        } else if (code == 120) {
+            this.advance_char();
+            let digits: number = this.consume_hex_digits(2);
+            if (digits != 2) {
+                this.error(start, this.pos, "invalid \\x escape");
+            }
+        } else {
+            this.advance_char();
+        }
+    }
+
+    lex_string(): void {
+        let start: number = this.pos;
+        let quote: number = this.peek();
+        this.advance_char();
+        let closed: boolean = false;
+        while (this.pos < this.source.length) {
+            let code: number = this.peek();
+            if (code == quote) {
+                this.advance_char();
+                closed = true;
+                break;
+            }
+            if (code == 92) {
+                let escape_start: number = this.pos;
+                this.advance_char();
+                this.consume_escape(escape_start);
+            } else {
+                this.advance_char();
+            }
+        }
+        this.push(3, start);
+        if (!closed) {
+            this.error(start, this.pos, "unterminated string literal");
+        }
+    }
+
+    lex_operator_or_unknown(): void {
+        let start: number = this.pos;
+        let first: number = this.peek();
+        if (first >= 128) {
+            this.advance_char();
+            this.push(76, start);
+            this.error(start, this.pos, "unexpected character");
+            return;
+        }
+        let second: number = this.at_offset(1);
+        let third: number = this.at_offset(2);
+        if (first == 61 && second == 61 && third == 61) {
+            this.pos = this.pos + 3;
+            this.push(64, start);
+            return;
+        }
+        if (first == 33 && second == 61 && third == 61) {
+            this.pos = this.pos + 3;
+            this.push(67, start);
+            return;
+        }
+        if (first == 63 && second == 46) {
+            this.pos = this.pos + 2;
+            this.push(46, start);
+            return;
+        }
+        if (first == 61 && second == 61) {
+            this.pos = this.pos + 2;
+            this.push(63, start);
+            return;
+        }
+        if (first == 33 && second == 61) {
+            this.pos = this.pos + 2;
+            this.push(66, start);
+            return;
+        }
+        if (first == 61 && second == 62) {
+            this.pos = this.pos + 2;
+            this.push(62, start);
+            return;
+        }
+        if (first == 60 && second == 61) {
+            this.pos = this.pos + 2;
+            this.push(69, start);
+            return;
+        }
+        if (first == 62 && second == 61) {
+            this.pos = this.pos + 2;
+            this.push(71, start);
+            return;
+        }
+        if (first == 38 && second == 38) {
+            this.pos = this.pos + 2;
+            this.push(72, start);
+            return;
+        }
+        if (first == 124 && second == 124) {
+            this.pos = this.pos + 2;
+            this.push(73, start);
+            return;
+        }
+        if (first == 42 && second == 42) {
+            this.pos = this.pos + 2;
+            this.push(52, start);
+            return;
+        }
+        if (first == 43 && second == 43) {
+            this.pos = this.pos + 2;
+            this.push(53, start);
+            return;
+        }
+        if (first == 45 && second == 45) {
+            this.pos = this.pos + 2;
+            this.push(54, start);
+            return;
+        }
+        if (first == 43 && second == 61) {
+            this.pos = this.pos + 2;
+            this.push(55, start);
+            return;
+        }
+        if (first == 45 && second == 61) {
+            this.pos = this.pos + 2;
+            this.push(56, start);
+            return;
+        }
+        if (first == 42 && second == 61) {
+            this.pos = this.pos + 2;
+            this.push(57, start);
+            return;
+        }
+        if (first == 47 && second == 61) {
+            this.pos = this.pos + 2;
+            this.push(58, start);
+            return;
+        }
+        if (first == 37 && second == 61) {
+            this.pos = this.pos + 2;
+            this.push(59, start);
+            return;
+        }
+        let kind: number = -1;
+        if (first == 40) { kind = 36; }
+        if (first == 41) { kind = 37; }
+        if (first == 123) { kind = 38; }
+        if (first == 125) { kind = 39; }
+        if (first == 91) { kind = 40; }
+        if (first == 93) { kind = 41; }
+        if (first == 44) { kind = 42; }
+        if (first == 59) { kind = 43; }
+        if (first == 58) { kind = 44; }
+        if (first == 46) { kind = 45; }
+        if (first == 43) { kind = 47; }
+        if (first == 45) { kind = 48; }
+        if (first == 42) { kind = 49; }
+        if (first == 47) { kind = 50; }
+        if (first == 37) { kind = 51; }
+        if (first == 61) { kind = 61; }
+        if (first == 33) { kind = 65; }
+        if (first == 63) { kind = 60; }
+        if (first == 38) { kind = 74; }
+        if (first == 124) { kind = 75; }
+        if (first == 60) { kind = 68; }
+        if (first == 62) { kind = 70; }
+        if (kind != -1) {
+            this.advance_char();
+            this.push(kind, start);
+            return;
+        }
+        this.advance_char();
+        this.push(76, start);
+        this.error(start, this.pos, "unexpected character");
+    }
+}
+
+export function tokenize(source: string): Lexed {
+    let scanner: Scanner = new Scanner(source);
+    scanner.run();
+    let result: Lexed = new Lexed();
+    result.kinds = scanner.kinds;
+    result.lexemes = scanner.lexemes;
+    result.starts = scanner.starts;
+    result.ends = scanner.ends;
+    result.error_starts = scanner.error_starts;
+    result.error_ends = scanner.error_ends;
+    result.error_messages = scanner.error_messages;
+    return result;
+}

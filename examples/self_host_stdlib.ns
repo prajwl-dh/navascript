@@ -16,3 +16,5 @@ console.log(numbers[1]);
 write_file(args[1], str_slice(text, 0, 2));
 console.log("abc" < "abd");
 console.log("b" >= "a");
+console.log(str_compare("abc", "abd"));
+console.log(str_compare("abc", "abc"));

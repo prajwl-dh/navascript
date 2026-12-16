@@ -82,7 +82,7 @@ expansion items are delivered.
 | --- | --- | --- | --- |
 | Arithmetic / comparisons | [x] | `tests/driver/native.rs`, `tests/codegen/` | native `fadd/fsub/fmul/fdiv/frem`, `fcmp`/`icmp`; boolean results print correctly |
 | Recursion | [x] | `tests/driver/native.rs` | fibonacci calls itself natively and prints `55` |
-| Strings | [x] | `tests/driver/native.rs` | literal, `+`, `length`, indexing, `==`, lexicographic `< <= > >=`, `console.log`, `str_slice`, `str_index_of`, `str_char_code_at`, `str_compare` (ADR-0033) |
+| Strings | [x] | `tests/driver/native.rs` | literal, `+`, `length`, indexing, `==`, lexicographic `< <= > >=`, `console.log`, `str_slice`, `str_index_of`, `str_char_code_at`, `str_compare` (ADR-0033), `char_class` (ADR-0035) |
 | Arrays & objects | [x] | `tests/driver/native.rs` | literals, get/set, `length`, runtime bounds checks |
 | Closures / function values | [x] | `tests/driver/native.rs`, `examples/closures.ns` | Phase 6; shared captured bindings, higher-order calls and nested closures run natively (ADR-0027) |
 | Async/await | [~] | `tests/driver/native.rs`, `examples/async_await.ns` | Phase 6; `async function` and `await` run natively with synchronous promise values (ADR-0029) |

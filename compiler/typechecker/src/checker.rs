@@ -175,6 +175,14 @@ impl<'a> Checker<'a> {
                 number.clone(),
             ),
             builtin(
+                "str_compare",
+                vec![string.clone(), string.clone()],
+                number.clone(),
+            ),
+            // Unicode flags for self-hosted lexing: 1 whitespace, 2 alphabetic,
+            // 4 numeric (combinations are summed).
+            builtin("char_class", vec![number.clone()], number.clone()),
+            builtin(
                 "array_push_number",
                 vec![number_array.clone(), number.clone()],
                 number_array,

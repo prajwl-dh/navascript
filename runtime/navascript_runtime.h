@@ -91,6 +91,7 @@ NavaScriptArray *navascript_get_argv(void);
 char *navascript_str_slice(const char *value, double start, double end);
 double navascript_str_index_of(const char *value, const char *needle);
 double navascript_str_char_code_at(const char *value, double index);
+double navascript_char_class(double code);
 int64_t navascript_number_index(double value);
 NavaScriptArray *navascript_array_push_number(NavaScriptArray *array, double value);
 NavaScriptArray *navascript_array_push_string(NavaScriptArray *array, const char *value);

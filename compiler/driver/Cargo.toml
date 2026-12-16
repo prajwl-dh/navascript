@@ -122,3 +122,7 @@ path = "../../tests/optimizer/blocks.rs"
 [[test]]
 name = "optimizer_native"
 path = "../../tests/optimizer/native.rs"
+
+[[test]]
+name = "selfhost_lexer"
+path = "../../tests/selfhost/lexer.rs"

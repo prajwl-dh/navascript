@@ -38,6 +38,11 @@ pub const RUNTIME_FILES: &[(&str, &str, &str)] = &[
     ),
     ("io.c", "io/io.c", include_str!("../../../runtime/io/io.c")),
     (
+        "unicode.c",
+        "unicode/unicode.c",
+        include_str!("../../../runtime/unicode/unicode.c"),
+    ),
+    (
         "console.c",
         "console/console.c",
         include_str!("../../../runtime/console/console.c"),
@@ -97,6 +102,7 @@ pub(super) const RUNTIME_DECLS: &[&str] = &[
     "declare double @navascript_str_index_of(ptr, ptr) nounwind",
     "declare double @navascript_str_compare(ptr, ptr) nounwind",
     "declare double @navascript_str_char_code_at(ptr, double) nounwind",
+    "declare double @navascript_char_class(double) nounwind",
     "declare i64 @navascript_number_index(double)",
     // Tagged dynamic values (`any` and mixed unions).
     "declare ptr @navascript_box_number(double)",

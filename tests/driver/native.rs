@@ -448,7 +448,7 @@ fn self_hosting_stdlib_builtins_run_natively() {
     );
     assert_eq!(
         String::from_utf8_lossy(&run.stdout),
-        "2\n6\nabc\n1\n97\n2\n9\ntrue\ntrue\n"
+        "2\n6\nabc\n1\n97\n2\n9\ntrue\ntrue\n-1\n0\n"
     );
     assert_eq!(std::fs::read_to_string(&output).expect("read output"), "ab");
     let _ = std::fs::remove_dir_all(&directory);

@@ -776,6 +776,35 @@ a new number and references the old one. Keep entries short and factual.
 
 ---
 
+## ADR-0035 — Self-hosted lexer port and Unicode classification builtin
+
+- **Date:** 2026-12-15
+- **Status:** Accepted
+- **Context:** Phase 9 starts by porting the compiler to NavaScript. The Rust
+  lexer accepts Unicode alphabetic identifier starts and continues, Unicode
+  numeric digits, and Unicode whitespace, but NavaScript has no character
+  classification builtin. Differential parity also requires the same token
+  kinds, lexemes, half-open UTF-8 byte spans and error messages as
+  `navascript_lexer::tokenize`.
+- **Decision:** Add `char_class(code: number): number` backed by generated
+  Unicode range tables in `runtime/unicode/unicode.c` (1 whitespace,
+  2 alphabetic, 4 numeric, summed flags), wired through the type checker,
+  LLVM declarations and runtime tests. Port the lexer to `selfhost/lexer.ns`
+  exposing `tokenize(source: string): Lexed`, with token kind numbers matching
+  Rust `TokenKind` discriminant order and a deterministic dump driver in
+  `selfhost/lexer_main.ns`. Add `tests/selfhost/lexer.rs` to build the driver
+  natively and compare it against the Rust lexer on targeted cases and all
+  repository `.ns` sources. Seed the documented `str_compare` builtin so the
+  self-hosting stdlib surface matches ADR-0033.
+- **Consequences:** The lexer is verified against the Rust implementation and
+  the Rust compiler remains the compiler of record. Unicode tables track the
+  current Rust toolchain's Unicode version; source containing embedded NUL
+  bytes is unsupported because NavaScript strings are NUL-terminated.
+  `selfhost/lexer.ns` relies only on existing language features and does not
+  depend on per-file name scoping.
+
+---
+
 ## Template for new decisions
 
 ```

@@ -3,9 +3,10 @@
 A TypeScript-compatible language that compiles to native ARM64 macOS
 executables, with the long-term goal of self-hosting.
 
-**Status:** Phases 0–8 and 8.1 are complete; Phase 9 (compiler rewrite in
-NavaScript) is next. See `docs/PROGRESS.md` for evidence and `docs/ROADMAP.md`
-for what each phase means.
+**Status:** Phases 0–8.1 are complete. Phase 9 (compiler rewrite in NavaScript)
+is in progress: the self-hosted lexer lives in `selfhost/lexer.ns` and is
+verified against the Rust lexer by a differential test. See `docs/PROGRESS.md`
+for evidence and `docs/ROADMAP.md` for what each phase means.
 
 ## Goals (tracked independently)
 

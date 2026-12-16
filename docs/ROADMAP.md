@@ -431,7 +431,9 @@ deferred by ADR-0015; they are not Phase 5 tasks.
 - Begin self-hosting by porting compiler components to NavaScript.
 
 **Implementation tasks (port order)**
-1. Lexer
+1. Lexer — **delivered 2026-12-15** in `selfhost/lexer.ns` with the
+   `tokenize(source: string) -> Lexed` seam; differential tests compare it with
+   the Rust lexer on targeted inputs and all repository NavaScript sources.
 2. Parser
 3. AST structures
 4. Symbol table
@@ -444,7 +446,9 @@ deferred by ADR-0015; they are not Phase 5 tasks.
 
 **Tests**
 - Each ported component passes the same tests as its Rust counterpart.
-- Differential tests: Rust vs NavaScript component output on identical inputs.
+- Differential tests: Rust vs NavaScript component output on identical inputs —
+  `tests/selfhost/lexer.rs` compiles `selfhost/lexer_main.ns` natively and
+  compares its deterministic dump with `navascript_lexer::tokenize`.
 
 **Acceptance criteria**
 - A substantial portion of the compiler is written in NavaScript.
@@ -458,6 +462,10 @@ deferred by ADR-0015; they are not Phase 5 tasks.
 - Rust driver still required to invoke the compiler until Phase 10.
 - Per-file *name scoping* is not implemented; ported code must not rely on it
   (see `COMPATIBILITY.md` §6).
+- The self-hosted lexer shares the helper `char_class` builtin
+  (`runtime/unicode/unicode.c`) for Unicode classification; its tables track
+  the current Rust toolchain's Unicode version. Embedded NUL bytes in source
+  are unsupported because NavaScript strings are NUL-terminated.
 
 ---
 

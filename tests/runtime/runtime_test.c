@@ -26,6 +26,18 @@ int navascript_runtime_test_main(void) {
     assert(strcmp(navascript_number_to_string(INFINITY), "Infinity") == 0);
     assert(strcmp(navascript_number_to_string(-INFINITY), "-Infinity") == 0);
 
+    /* Unicode flags: 1 whitespace, 2 alphabetic, 4 numeric. */
+    assert(navascript_char_class(' ') == 1.0);
+    assert(navascript_char_class('\t') == 1.0);
+    assert(navascript_char_class('A') == 2.0);
+    assert(navascript_char_class('7') == 4.0);
+    assert(navascript_char_class(0x00E9) == 2.0); /* é */
+    assert(navascript_char_class(0x0661) == 4.0); /* Arabic-Indic digit one */
+    assert(navascript_char_class(0x3000) == 1.0); /* ideographic space */
+    assert(navascript_char_class(0x1F600) == 0.0); /* emoji */
+    assert(navascript_char_class(-1.0) == 0.0);
+    assert(navascript_char_class(0x110000) == 0.0);
+
     /* The arena grows beyond its initial chunk without moving earlier data. */
     void *large = navascript_alloc(2u * 1024u * 1024u);
     assert(((uintptr_t)large % 8) == 0);
