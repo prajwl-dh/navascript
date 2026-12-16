@@ -39,13 +39,17 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Type => ItemKind::TypeAlias(self.parse_type_alias()?),
             TokenKind::Interface => ItemKind::Interface(self.parse_interface()?),
-            TokenKind::While
+            // Ordinary statements are also legal at program scope (they run
+            // in the synthetic entry function), exactly as in TypeScript.
+            TokenKind::If
+            | TokenKind::While
             | TokenKind::Do
             | TokenKind::For
             | TokenKind::Break
             | TokenKind::Continue
             | TokenKind::Throw
-            | TokenKind::Try => ItemKind::Stmt(self.parse_stmt()?),
+            | TokenKind::Try
+            | TokenKind::LBrace => ItemKind::Stmt(self.parse_stmt()?),
             _ => {
                 let expr = self.parse_expr(0)?;
                 self.expect_semicolon();

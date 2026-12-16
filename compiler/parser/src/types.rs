@@ -56,7 +56,23 @@ impl<'a> Parser<'a> {
                 }
             }
             TokenKind::LBrace => self.parse_object_type()?,
-            TokenKind::LParen => self.parse_function_type()?,
+            // `(T)` groups a type; `(T) => U` is a function type. Both share
+            // the parameter list, so parse it once and decide by what follows.
+            TokenKind::LParen => {
+                let params = self.parse_type_params()?;
+                if self.eat(TokenKind::Arrow) {
+                    let ret = self.parse_type_expr()?;
+                    TypeExpr::Function {
+                        params,
+                        ret: Box::new(ret),
+                    }
+                } else if params.len() == 1 {
+                    params.into_iter().next().expect("one parameter")
+                } else {
+                    self.error("expected '=>' in function type", self.current_span());
+                    return None;
+                }
+            }
             _ => {
                 self.error("expected a type", self.current_span());
                 return None;
@@ -138,16 +154,6 @@ impl<'a> Parser<'a> {
         }
         self.expect(TokenKind::RParen, "expected ')'")?;
         Some(params)
-    }
-
-    pub(super) fn parse_function_type(&mut self) -> Option<TypeExpr> {
-        let params = self.parse_type_params()?;
-        self.expect(TokenKind::Arrow, "expected '=>' in function type")?;
-        let ret = self.parse_type_expr()?;
-        Some(TypeExpr::Function {
-            params,
-            ret: Box::new(ret),
-        })
     }
 
     pub(super) fn parse_type_fields(&mut self) -> Vec<TypeField> {

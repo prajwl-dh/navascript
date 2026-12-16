@@ -1,0 +1,15 @@
+// Statements at program scope: `if` and bare blocks run in the synthetic
+// entry function, exactly as in TypeScript.
+if (1 < 2) {
+    console.log("yes");
+} else {
+    console.log("no");
+}
+{
+    console.log("block");
+}
+let total = 0;
+for (let i = 0; i < 3; i = i + 1) {
+    total = total + i;
+}
+console.log(total);

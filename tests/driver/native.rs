@@ -504,6 +504,50 @@ fn tagged_values_run_natively() {
     let _ = std::fs::remove_file(binary);
 }
 
+#[test]
+fn console_values_print_natively() {
+    let expected = "[1, 2]\n{x: 1, y: two}\n[alpha, beta]\n[[1, 2], [3]]\n\
+                    [true, false]\n[1, 2]\n[hi, null, 3]\n42\n[Function]\n\
+                    falsy\ntruthy\nfalsy\ntruthy\n";
+    for (name, extra) in [
+        ("console-values", &[][..]),
+        ("console-values-rel", &["--release"][..]),
+    ] {
+        let Some(binary) = compile("console_values.ns", name, extra) else {
+            return;
+        };
+        let output = Command::new(&binary).output().expect("run console values");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            expected,
+            "console value output ({name})"
+        );
+        let _ = std::fs::remove_file(binary);
+    }
+}
+
+#[test]
+fn top_level_statements_run_natively() {
+    let Some(binary) = compile("top_level_statements.ns", "top-level", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary)
+        .output()
+        .expect("run top-level statements");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "yes\nblock\n3\n");
+    let _ = std::fs::remove_file(binary);
+}
+
 fn gc_expected_output() -> &'static str {
     "alive\nkept\nbeta\nalpha\nhello pre-world\nalpha|beta\nparam:beta\nitem-2-tail\nababab\ntrue\nalive\n"
 }

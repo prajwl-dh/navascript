@@ -6,17 +6,17 @@ use std::fmt::Write;
 use navascript_ir::{BinaryOp, Instruction, IrType, UnaryOp, Value, ValueId};
 
 use super::CodegenError;
-use super::module::{ObjectGlobals, function_symbol};
+use super::module::{ModuleGlobals, function_symbol};
 use super::runtime::{encode_closure_flags, encode_field_names, encode_pointer_flags};
 use super::types::{
     bool_to_i32, closure_fields, index_arg, is_gc_pointer, llvm_type, llvm_value, require_type,
-    slot_suffix, value_type,
+    slot_suffix, type_descriptor, value_type,
 };
 
 pub(super) fn emit_instruction(
     instruction: &Instruction,
     types: &HashMap<ValueId, IrType>,
-    object_globals: &ObjectGlobals,
+    globals: &ModuleGlobals,
     out: &mut String,
 ) -> Result<(), CodegenError> {
     match instruction {
@@ -143,32 +143,52 @@ pub(super) fn emit_instruction(
             );
         }
         Instruction::ToBool { result, value } => {
+            let ty = value_type(value, types);
+            if ty == IrType::Dynamic {
+                // Tagged values need the runtime to inspect the tag: numbers,
+                // strings, bigints and null are falsy by content, references
+                // are always truthy.
+                let raw = format!("truthy{result}");
+                let _ = writeln!(
+                    out,
+                    "  %{raw} = call i32 @navascript_truthy(ptr {})",
+                    llvm_value(value)
+                );
+                let _ = writeln!(out, "  %v{result} = icmp ne i32 %{raw}, 0");
+                return Ok(());
+            }
             let line = match value {
                 Value::Bool(_) => format!("copy i1 {}", llvm_value(value)),
                 Value::Number(_) => {
                     format!("fcmp one double {}, 0.0", llvm_value(value))
                 }
                 Value::BigInt(_) => format!("icmp ne i64 {}, 0", llvm_value(value)),
-                _ => {
-                    let ty = value_type(value, types);
-                    match ty {
-                        IrType::Boolean => format!("copy i1 {}", llvm_value(value)),
-                        IrType::Number => {
-                            format!("fcmp one double {}, 0.0", llvm_value(value))
-                        }
-                        IrType::BigInt => format!("icmp ne i64 {}, 0", llvm_value(value)),
-                        IrType::String | IrType::Array(_) | IrType::Object(_) => {
-                            format!("icmp ne ptr {}, null", llvm_value(value))
-                        }
-                        _ => {
-                            return Err(CodegenError {
-                                message: format!(
-                                    "cannot convert value to bool in the native backend: {value:?}"
-                                ),
-                            });
-                        }
+                _ => match ty {
+                    IrType::Boolean => format!("copy i1 {}", llvm_value(value)),
+                    IrType::Number => {
+                        format!("fcmp one double {}, 0.0", llvm_value(value))
                     }
-                }
+                    IrType::BigInt => format!("icmp ne i64 {}, 0", llvm_value(value)),
+                    IrType::String => {
+                        let raw = format!("strtruthy{result}");
+                        let _ = writeln!(
+                            out,
+                            "  %{raw} = call i32 @navascript_string_truthy(ptr {})",
+                            llvm_value(value)
+                        );
+                        format!("icmp ne i32 %{raw}, 0")
+                    }
+                    IrType::Array(_) | IrType::Object(_) | IrType::Function { .. } => {
+                        format!("icmp ne ptr {}, null", llvm_value(value))
+                    }
+                    _ => {
+                        return Err(CodegenError {
+                            message: format!(
+                                "cannot convert value to bool in the native backend: {value:?}"
+                            ),
+                        });
+                    }
+                },
             };
             if let Some(rest) = line.strip_prefix("copy i1 ") {
                 let _ = writeln!(out, "  %v{result} = add i1 {rest}, false");
@@ -183,6 +203,36 @@ pub(super) fn emit_instruction(
             args,
         } => {
             let arg_tys: Vec<IrType> = args.iter().map(|arg| value_type(arg, types)).collect();
+            // Aggregates and tagged values print through the descriptor-driven
+            // runtime printer; the primitive overloads below stay for scalars.
+            if callee == "console.log" {
+                if let (Some(arg), Some(ty)) = (args.first(), arg_tys.first()) {
+                    if matches!(
+                        ty,
+                        IrType::Array(_)
+                            | IrType::Object(_)
+                            | IrType::Function { .. }
+                            | IrType::Dynamic
+                    ) {
+                        let descriptor = type_descriptor(ty).ok_or_else(|| CodegenError {
+                            message: format!("cannot describe '{}' for console.log", ty.display()),
+                        })?;
+                        let symbol =
+                            globals
+                                .descriptors
+                                .get(&descriptor)
+                                .ok_or_else(|| CodegenError {
+                                    message: "missing console.log descriptor global".to_owned(),
+                                })?;
+                        let _ = writeln!(
+                            out,
+                            "  call void @navascript_console_log_value(ptr {}, ptr {symbol})",
+                            llvm_value(arg)
+                        );
+                        return Ok(());
+                    }
+                }
+            }
             // The C runtime takes `int` for booleans, so widen the i1 argument
             // at the call boundary instead of emitting an ill-typed LLVM call.
             let widen_bool = matches!(callee.as_str(), "console.log" | "to_any_bool")
@@ -208,7 +258,12 @@ pub(super) fn emit_instruction(
                     Some(IrType::String) | Some(IrType::Array(_)) | Some(IrType::Object(_)) => {
                         "navascript_console_log_str"
                     }
-                    Some(IrType::Number) | None => "navascript_console_log_f64",
+                    Some(IrType::Number) => "navascript_console_log_f64",
+                    None => {
+                        return Err(CodegenError {
+                            message: "console.log requires one argument".to_owned(),
+                        });
+                    }
                     Some(IrType::BigInt) => "navascript_console_log_i64",
                     Some(other) => {
                         return Err(CodegenError {
@@ -433,7 +488,8 @@ pub(super) fn emit_instruction(
         Instruction::ObjectNew { result, fields } => {
             let encoded = encode_field_names(fields);
             let flags_encoded = encode_pointer_flags(fields);
-            let layout = object_globals
+            let layout = globals
+                .objects
                 .get(&(encoded, flags_encoded))
                 .ok_or_else(|| CodegenError {
                     message: "missing object field layout global".to_owned(),
@@ -510,7 +566,8 @@ pub(super) fn emit_instruction(
             let fields = closure_fields(fn_ty, captures);
             let encoded = encode_field_names(&fields);
             let flags_encoded = encode_closure_flags(captures);
-            let layout = object_globals
+            let layout = globals
+                .objects
                 .get(&(encoded, flags_encoded))
                 .ok_or_else(|| CodegenError {
                     message: "missing closure field layout global".to_owned(),

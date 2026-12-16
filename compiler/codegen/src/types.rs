@@ -22,7 +22,17 @@ pub(super) fn index_arg(
     out: &mut String,
 ) -> Result<String, CodegenError> {
     match value {
-        Value::Number(index) if index.fract() == 0.0 => Ok(format!("{}", *index as i64)),
+        // `as i64` saturates out-of-range magnitudes; reject them here so a
+        // literal like `1e30` is a compile error, not a silent clamp. The
+        // bounds mirror `navascript_number_index` in the runtime.
+        Value::Number(index)
+            if index.is_finite()
+                && index.fract() == 0.0
+                && *index >= -9223372036854775808.0
+                && *index < 9223372036854775808.0 =>
+        {
+            Ok(format!("{}", *index as i64))
+        }
         Value::Number(_) => Err(CodegenError {
             message: "array/string index must be an integer".to_owned(),
         }),
@@ -101,6 +111,31 @@ pub(super) fn is_gc_pointer(ty: &IrType) -> bool {
     )
 }
 
+/// Compact static description of a value's runtime layout, read by the
+/// `console.log` printer: `n` number, `g` bigint, `b` boolean, `s` string,
+/// `f` function, `?` tagged dynamic value, `a<elem>` array and
+/// `o<count>:<field>...` object (field names come from the object header).
+/// Returns `None` for types the printer cannot describe.
+pub(super) fn type_descriptor(ty: &IrType) -> Option<String> {
+    match ty {
+        IrType::Number => Some("n".to_owned()),
+        IrType::BigInt => Some("g".to_owned()),
+        IrType::Boolean => Some("b".to_owned()),
+        IrType::String => Some("s".to_owned()),
+        IrType::Function { .. } => Some("f".to_owned()),
+        IrType::Dynamic => Some("?".to_owned()),
+        IrType::Array(element) => Some(format!("a{}", type_descriptor(element)?)),
+        IrType::Object(fields) => {
+            let mut descriptor = format!("o{}:", fields.len());
+            for (_, field_ty) in fields {
+                descriptor.push_str(&type_descriptor(field_ty)?);
+            }
+            Some(descriptor)
+        }
+        IrType::Void | IrType::Opaque => None,
+    }
+}
+
 pub(super) fn llvm_type(ty: &IrType) -> Result<String, String> {
     match ty {
         IrType::Number => Ok("double".to_owned()),
@@ -115,11 +150,37 @@ pub(super) fn llvm_type(ty: &IrType) -> Result<String, String> {
     }
 }
 
+/// LLVM requires a decimal point in floating-point literals. Rust's `Debug`
+/// output is exponent-only for small or large magnitudes (`1e-7`), which LLVM
+/// parses as an integer and rejects; non-finite values are emitted as their
+/// exact IEEE-754 bit patterns.
+fn llvm_float(value: f64) -> String {
+    if value.is_nan() {
+        return "0x7FF8000000000000".to_owned();
+    }
+    if value.is_infinite() {
+        return if value.is_sign_negative() {
+            "0xFFF0000000000000".to_owned()
+        } else {
+            "0x7FF0000000000000".to_owned()
+        };
+    }
+    let mut text = format!("{value:?}");
+    match text.find(['e', 'E']) {
+        Some(position) if !text[..position].contains('.') => {
+            text.insert_str(position, ".0");
+        }
+        None if !text.contains('.') => text.push_str(".0"),
+        _ => {}
+    }
+    text
+}
+
 pub(super) fn llvm_value(value: &Value) -> String {
     match value {
         Value::Param(index) => format!("%p{index}"),
         Value::Local(index) => format!("%v{index}"),
-        Value::Number(value) => format!("{value:?}"),
+        Value::Number(value) => llvm_float(*value),
         Value::BigInt(value) => format!("{value}"),
         Value::Bool(value) => value.to_string(),
         Value::String(id) => format!("@g{id}"),

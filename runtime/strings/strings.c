@@ -7,9 +7,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* JavaScript's Number#toString: the shortest decimal that round-trips, laid
+ * out in positional form for magnitudes in [1e-6, 1e21) and scientific form
+ * outside it. */
 void navascript_format_number(double value, char *buffer, size_t capacity) {
-    char general[64];
-
     if (isnan(value)) {
         snprintf(buffer, capacity, "NaN");
         return;
@@ -18,46 +19,87 @@ void navascript_format_number(double value, char *buffer, size_t capacity) {
         snprintf(buffer, capacity, value < 0 ? "-Infinity" : "Infinity");
         return;
     }
-    if (fabs(value) <= 9e18 && value == trunc(value)) {
-        snprintf(buffer, capacity, "%lld", (long long)value);
+    if (value == 0.0) {
+        /* Both zeros print as "0", like JavaScript. */
+        snprintf(buffer, capacity, "0");
         return;
     }
 
-    snprintf(general, sizeof(general), "%.15g", value);
-    char *exponent = strchr(general, 'e');
-    if (exponent == NULL) {
-        snprintf(buffer, capacity, "%s", general);
-        return;
-    }
-
-    int power = atoi(exponent + 1);
-    double magnitude = fabs(value);
-    if (magnitude < 1e-6 || magnitude >= 1e21) {
-        snprintf(buffer, capacity, "%s", general);
-        return;
-    }
-
-    int digits = 0;
-    for (char *cursor = general; cursor < exponent; ++cursor) {
-        if (isdigit((unsigned char)*cursor)) {
-            ++digits;
+    /* Smallest number of significant digits that parses back exactly; the
+     * loop leaves that rendering in `scientific` (17 digits always do). */
+    char scientific[64];
+    for (int digits = 1; digits <= 17; ++digits) {
+        snprintf(scientific, sizeof(scientific), "%.*e", digits - 1, value);
+        if (strtod(scientific, NULL) == value) {
+            break;
         }
     }
-    int precision = digits - (power + 1);
-    if (precision < 0) {
-        precision = 0;
+
+    char digits[32];
+    int count = 0;
+    char *exponent_mark = strchr(scientific, 'e');
+    if (exponent_mark == NULL) {
+        snprintf(buffer, capacity, "%s", scientific);
+        return;
     }
-    if (precision > 17) {
-        precision = 17;
+    for (char *cursor = scientific; cursor < exponent_mark; ++cursor) {
+        if (isdigit((unsigned char)*cursor) && count < (int)sizeof(digits) - 1) {
+            digits[count++] = *cursor;
+        }
     }
-    snprintf(buffer, capacity, "%.*f", precision, value);
-    size_t length = strlen(buffer);
-    while (length > 0 && buffer[length - 1] == '0') {
-        buffer[--length] = '\0';
+    while (count > 1 && digits[count - 1] == '0') {
+        --count;
     }
-    if (length > 0 && buffer[length - 1] == '.') {
-        buffer[--length] = '\0';
+    digits[count] = '\0';
+    int exponent = atoi(exponent_mark + 1);
+    /* `n` is the position of the decimal point: value = 0.<digits> * 10^n. */
+    int n = exponent + 1;
+
+    char text[64];
+    size_t length = 0;
+    if (value < 0) {
+        text[length++] = '-';
     }
+    if (count <= n && n <= 21) {
+        for (int index = 0; index < count; ++index) {
+            text[length++] = digits[index];
+        }
+        for (int index = count; index < n; ++index) {
+            text[length++] = '0';
+        }
+    } else if (0 < n && n <= 21) {
+        for (int index = 0; index < n; ++index) {
+            text[length++] = digits[index];
+        }
+        text[length++] = '.';
+        for (int index = n; index < count; ++index) {
+            text[length++] = digits[index];
+        }
+    } else if (-6 < n && n <= 0) {
+        text[length++] = '0';
+        text[length++] = '.';
+        for (int index = 0; index < -n; ++index) {
+            text[length++] = '0';
+        }
+        for (int index = 0; index < count; ++index) {
+            text[length++] = digits[index];
+        }
+    } else {
+        text[length++] = digits[0];
+        if (count > 1) {
+            text[length++] = '.';
+            for (int index = 1; index < count; ++index) {
+                text[length++] = digits[index];
+            }
+        }
+        text[length++] = 'e';
+        if (n - 1 >= 0) {
+            text[length++] = '+';
+        }
+        length += (size_t)snprintf(text + length, sizeof(text) - length, "%d", n - 1);
+    }
+    text[length] = '\0';
+    snprintf(buffer, capacity, "%s", text);
 }
 
 char *navascript_number_to_string(double value) {
@@ -83,6 +125,11 @@ char *navascript_string_concat(const char *left, const char *right) {
     memcpy(result + left_length, right, right_length);
     result[left_length + right_length] = '\0';
     return result;
+}
+
+int navascript_string_truthy(const char *string) {
+    /* JavaScript truthiness: only null and the empty string are falsy. */
+    return string != NULL && string[0] != '\0';
 }
 
 int navascript_string_equals(const char *left, const char *right) {

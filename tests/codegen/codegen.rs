@@ -361,3 +361,55 @@ fn every_return_pops_the_root_frame() {
     }
     assert!(rooted_functions >= 3, "expected rooted functions: {ir}");
 }
+
+#[test]
+fn emits_value_printer_for_aggregate_console_log() {
+    let ir = generate_source(
+        "let xs: number[] = [1, 2]; console.log(xs); let p = { x: 1 }; console.log(p);",
+    );
+    assert!(
+        ir.contains("call void @navascript_console_log_value(ptr"),
+        "{ir}"
+    );
+    // Static layout descriptors: `an` for number[], `o1:n` for {x: number}.
+    assert!(ir.contains("c\"an\\00\""), "{ir}");
+    assert!(ir.contains("c\"o1:n\\00\""), "{ir}");
+    assert!(
+        ir.contains("declare void @navascript_console_log_value(ptr, ptr)"),
+        "{ir}"
+    );
+    // Aggregates must never fall back to the C-string overload.
+    assert!(
+        !ir.contains("@navascript_console_log_str(ptr %v"),
+        "aggregate logged through the string overload: {ir}"
+    );
+}
+
+#[test]
+fn emits_exponent_float_literals_with_a_decimal_point() {
+    // LLVM rejects exponent-only literals such as `1e-7` as doubles.
+    let ir = generate_source("console.log(1e-7);");
+    assert!(ir.contains("1.0e-7"), "{ir}");
+    assert!(!ir.contains("double 1e-7"), "{ir}");
+}
+
+#[test]
+fn rejects_out_of_range_literal_indices() {
+    let source = "let xs: number[] = [1]; console.log(xs[1000000000000000000000000000000]);";
+    let parsed = parse(source);
+    assert!(!parsed.diagnostics.has_errors());
+    let typed = check(&parsed.program, source);
+    assert!(
+        !typed.diagnostics.has_errors(),
+        "{}",
+        typed.diagnostics.render(source)
+    );
+    let lowered = lower(&parsed.program, &typed.typed, source);
+    assert!(
+        !lowered.diagnostics.has_errors(),
+        "{}",
+        lowered.diagnostics.render(source)
+    );
+    let error = generate(&lowered.module, TRIPLE).expect_err("huge index must not saturate");
+    assert!(error.message.contains("integer"), "{error}");
+}

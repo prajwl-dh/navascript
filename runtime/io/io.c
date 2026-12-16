@@ -283,3 +283,27 @@ double navascript_tag_of(NavaScriptValue *value) {
     }
     return (double)value->tag;
 }
+
+/* JavaScript truthiness for tagged values: zero, the empty string and null
+ * are falsy; every reference is truthy. */
+int navascript_truthy(NavaScriptValue *value) {
+    if (value == NULL) {
+        return 0;
+    }
+    switch (value->tag) {
+    case 0:
+        return value->payload.number != 0.0 && !isnan(value->payload.number);
+    case 1:
+        return value->payload.bigint != 0;
+    case 2:
+        return value->payload.boolean != 0;
+    case 3: {
+        const char *text = (const char *)value->payload.ref;
+        return text != NULL && text[0] != '\0';
+    }
+    case 5:
+        return 0;
+    default:
+        return 1;
+    }
+}

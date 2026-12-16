@@ -751,6 +751,56 @@ fn parses_explicit_call_type_arguments() {
 }
 
 #[test]
+fn parses_top_level_if_and_block_as_statements() {
+    let output = ok("if (true) { console.log(\"hi\"); } { console.log(\"x\"); }");
+    assert_eq!(output.program.items.len(), 2);
+    let ItemKind::Stmt(stmt) = &output.program.items[0].kind else {
+        panic!("expected a statement item");
+    };
+    assert!(matches!(stmt.kind, StmtKind::If(_)));
+    let ItemKind::Stmt(block) = &output.program.items[1].kind else {
+        panic!("expected a statement item");
+    };
+    assert!(matches!(block.kind, StmtKind::Block(_)));
+}
+
+#[test]
+fn parses_parenthesised_types() {
+    // `(number)` merely groups; the annotation is the named type itself.
+    let grouped = ok("let n: (number);");
+    let ItemKind::Variable(decl) = &grouped.program.items[0].kind else {
+        panic!("expected a variable");
+    };
+    assert!(matches!(
+        &decl.ty.as_ref().unwrap().expr,
+        TypeExpr::Named(name) if name == "number"
+    ));
+
+    // `(string | null)[]` is an array of the parenthesised union.
+    let array = ok("let xs: (string | null)[];");
+    let ItemKind::Variable(decl) = &array.program.items[0].kind else {
+        panic!("expected a variable");
+    };
+    let TypeExpr::Array(inner) = &decl.ty.as_ref().unwrap().expr else {
+        panic!("expected an array type");
+    };
+    assert!(matches!(
+        inner.as_ref(),
+        TypeExpr::Union(members) if members.len() == 2
+    ));
+
+    // A parenthesised function type still parses as a function type.
+    let functions = ok("let fs: ((number) => number)[];");
+    let ItemKind::Variable(decl) = &functions.program.items[0].kind else {
+        panic!("expected a variable");
+    };
+    let TypeExpr::Array(inner) = &decl.ty.as_ref().unwrap().expr else {
+        panic!("expected an array type");
+    };
+    assert!(matches!(inner.as_ref(), TypeExpr::Function { .. }));
+}
+
+#[test]
 fn keeps_direct_calls_distinct_from_optional_calls() {
     let output = ok("f(); f?.();");
     let ItemKind::Expr(direct) = &output.program.items[0].kind else {

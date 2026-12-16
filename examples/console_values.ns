@@ -1,0 +1,40 @@
+// console.log of aggregate and tagged values, plus truthiness of strings and
+// tagged values in conditions.
+let xs: number[] = [1, 2];
+console.log(xs);
+let p = { x: 1, y: "two" };
+console.log(p);
+let names: string[] = ["alpha", "beta"];
+console.log(names);
+let nested: number[][] = [[1, 2], [3]];
+console.log(nested);
+let flags: boolean[] = [true, false];
+console.log(flags);
+let bigs: bigint[] = [1n, 2n];
+console.log(bigs);
+let tagged: any[] = [to_any_string("hi"), to_any_null(), to_any_number(3)];
+console.log(tagged);
+let value: any = to_any_number(42);
+console.log(value);
+function identity(n: number): number {
+    return n;
+}
+console.log(identity);
+function show(s: string): void {
+    if (s) {
+        console.log("truthy");
+    } else {
+        console.log("falsy");
+    }
+}
+show("");
+show("x");
+function check(v: any): void {
+    if (v) {
+        console.log("truthy");
+    } else {
+        console.log("falsy");
+    }
+}
+check(to_any_null());
+check(to_any_number(1));

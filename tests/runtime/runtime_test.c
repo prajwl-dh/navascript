@@ -2,6 +2,7 @@
 #include "navascript_runtime.h"
 
 #include <assert.h>
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -33,6 +34,32 @@ int navascript_runtime_test_main(void) {
     assert(strcmp(navascript_number_to_string(NAN), "NaN") == 0);
     assert(strcmp(navascript_number_to_string(INFINITY), "Infinity") == 0);
     assert(strcmp(navascript_number_to_string(-INFINITY), "-Infinity") == 0);
+
+    /* JavaScript Number#toString layout: shortest round-trip decimal, with
+     * positional form in [1e-6, 1e21) and scientific form (no leading zero
+     * in the exponent) outside it. */
+    assert(strcmp(navascript_number_to_string(0.1 + 0.2), "0.30000000000000004") == 0);
+    assert(strcmp(navascript_number_to_string(1.0 / 3.0), "0.3333333333333333") == 0);
+    assert(strcmp(navascript_number_to_string(1e-7), "1e-7") == 0);
+    assert(strcmp(navascript_number_to_string(1.5e-7), "1.5e-7") == 0);
+    assert(strcmp(navascript_number_to_string(0.000001234), "0.000001234") == 0);
+    assert(strcmp(navascript_number_to_string(1e20), "100000000000000000000") == 0);
+    assert(strcmp(navascript_number_to_string(1e21), "1e+21") == 0);
+    assert(strcmp(navascript_number_to_string(123456789012345680000.0),
+                  "123456789012345680000") == 0);
+    assert(strcmp(navascript_number_to_string(DBL_MAX),
+                  "1.7976931348623157e+308") == 0);
+    assert(strcmp(navascript_number_to_string(5e-324), "5e-324") == 0);
+    assert(strcmp(navascript_number_to_string(-0.0), "0") == 0);
+    assert(strcmp(navascript_number_to_string(-1.5), "-1.5") == 0);
+
+    /* Truthiness: only null, the empty string, zero and false are falsy. */
+    assert(navascript_string_truthy(NULL) == 0);
+    assert(navascript_string_truthy("") == 0);
+    assert(navascript_string_truthy("x") == 1);
+
+    /* Fractional code points name no character and must not truncate. */
+    assert(navascript_char_class(65.5) == 0.0);
 
     /* Unicode flags: 1 whitespace, 2 alphabetic, 4 numeric. */
     assert(navascript_char_class(' ') == 1.0);
@@ -137,6 +164,18 @@ int navascript_runtime_test_main(void) {
     assert(strcmp((const char *)navascript_array_get_ptr(strings, 0), "nested value") == 0);
     assert(strcmp((const char *)navascript_object_get_ptr(holder, 1), "nested value") == 0);
     assert(strcmp(navascript_as_string(box), "nested value") == 0);
+    /* Tagged truthiness follows the payload: zero, empty and null are
+     * falsy; every reference is truthy. Boxes are asserted immediately
+     * after creation so no allocation can collect them first. */
+    assert(navascript_truthy(navascript_box_number(0.0)) == 0);
+    assert(navascript_truthy(navascript_box_number(1.0)) == 1);
+    assert(navascript_truthy(navascript_box_bigint(0)) == 0);
+    assert(navascript_truthy(navascript_box_bool(0)) == 0);
+    assert(navascript_truthy(navascript_box_bool(1)) == 1);
+    assert(navascript_truthy(navascript_box_string("")) == 0);
+    assert(navascript_truthy(navascript_box_string("x")) == 1);
+    assert(navascript_truthy(navascript_box_null()) == 0);
+    assert(navascript_truthy(NULL) == 0);
     double graph_bytes = navascript_live_bytes();
     assert(graph_bytes > 0.0);
     navascript_gc_pop_frame();

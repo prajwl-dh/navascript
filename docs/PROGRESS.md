@@ -1155,6 +1155,34 @@ limitations for every milestone.
 - Verified: fmt, clippy `-D warnings`, `cargo test --workspace` (305 passed),
   8 compatibility + 4 benchmark Python tests, and both report `--check` gates.
 
+### 2026-12-15 — Full-codebase audit fixes (ADR-0037)
+- Read every compiler/runtime source file and confirmed each suspected gap
+  with a failing program before fixing it. `console.log` of arrays, objects,
+  function values and tagged `any` values now prints a real value
+  representation through a descriptor-driven runtime printer instead of raw
+  heap bytes or a backend error; tagged and string truthiness follow
+  JavaScript (`""`, `0`, `0n`, `null`, `NaN` are falsy).
+- Implemented JavaScript `Number#toString` formatting (shortest round-trip
+  digits, positional in `[1e-6, 1e21)`, scientific outside); the
+  `float_format` compatibility case now matches Node exactly and was
+  reclassified from known-difference to match. Fixed LLVM float literals
+  (`1e-7` is now emitted with a decimal point) which previously failed to
+  assemble.
+- Parser: all statement forms (`if`, bare blocks, loops, `try`, …) are
+  accepted at program scope, and parenthesised types group as in TypeScript
+  (`(string | null)[]`, nested function types) while `(…) => U` stays a
+  function type.
+- Hardening: literal indices are range-checked at codegen instead of
+  saturating through `as i64`; `char_class` rejects fractional code points;
+  `console.log()` with no argument stays a diagnosed error in both checker
+  (arity) and codegen (defence in depth).
+- Added `examples/console_values.ns` and `examples/top_level_statements.ns`
+  with native tests (debug and `--release`), codegen IR assertions for
+  descriptors and float literals, parser tests, and C runtime unit tests for
+  formatting/truthiness/`char_class`.
+- Verified: fmt, clippy `-D warnings`, `cargo test --workspace` (327 passed),
+  8 compatibility + 4 benchmark Python tests, and both report `--check` gates.
+
 ---
 
 ## 6. Next actions (in order)

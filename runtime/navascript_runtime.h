@@ -40,6 +40,7 @@ int64_t navascript_bigint_pow(int64_t base, int64_t exponent);
 
 /* ------------------------------ strings --------------------------------- */
 char *navascript_string_concat(const char *left, const char *right);
+int navascript_string_truthy(const char *string);
 int navascript_string_equals(const char *left, const char *right);
 int64_t navascript_string_length(const char *string);
 char *navascript_string_char_at(const char *string, int64_t index);
@@ -102,6 +103,7 @@ int64_t navascript_as_bigint(NavaScriptValue *value);
 int32_t navascript_as_bool(NavaScriptValue *value);
 const char *navascript_as_string(NavaScriptValue *value);
 double navascript_tag_of(NavaScriptValue *value);
+int navascript_truthy(NavaScriptValue *value);
 
 /* ------------------------- stdlib / process I/O -------------------------- */
 void navascript_init_io(int argc, char **argv);
@@ -122,5 +124,6 @@ void navascript_console_log_f64(double value);
 void navascript_console_log_i64(int64_t value);
 void navascript_console_log_bool(int value);
 void navascript_console_log_str(const char *value);
+void navascript_console_log_value(void *value, const char *descriptor);
 
 #endif

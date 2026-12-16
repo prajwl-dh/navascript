@@ -248,6 +248,11 @@ double navascript_char_class(double code_value) {
         return 0.0;
     }
     uint32_t code = (uint32_t)code_value;
+    /* A fractional code point names no character; do not truncate it into
+     * a neighbouring one. */
+    if ((double)code != code_value) {
+        return 0.0;
+    }
     size_t low = 0;
     size_t high = sizeof(navascript_char_ranges) / sizeof(navascript_char_ranges[0]);
     while (low < high) {

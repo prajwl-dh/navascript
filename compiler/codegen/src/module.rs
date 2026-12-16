@@ -11,7 +11,9 @@ use super::runtime::{
     RUNTIME_DECLS, encode_closure_flags, encode_field_names, encode_pointer_flags,
     escape_llvm_string, llvm_string_bytes,
 };
-use super::types::{closure_fields, is_gc_pointer, llvm_type, llvm_value, value_types};
+use super::types::{
+    closure_fields, is_gc_pointer, llvm_type, llvm_value, type_descriptor, value_type, value_types,
+};
 
 /// LLVM symbol for an IR function. A user-defined `main` gets a distinct
 /// symbol from the process-entry shim (`navascript_main`).
@@ -29,7 +31,13 @@ pub(super) struct ObjectLayout {
     pub(super) flags: String,
 }
 
-pub(super) type ObjectGlobals = BTreeMap<(String, String), ObjectLayout>;
+/// Static metadata referenced from generated code: object/closure field tables
+/// and the type descriptors used by `console.log` for aggregate values.
+#[derive(Clone, Default)]
+pub(super) struct ModuleGlobals {
+    pub(super) objects: BTreeMap<(String, String), ObjectLayout>,
+    pub(super) descriptors: BTreeMap<String, String>,
+}
 
 pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<String, CodegenError> {
     let mut out = String::new();
@@ -52,11 +60,13 @@ pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<Stri
         let _ = writeln!(out);
     }
 
-    // Object and closure field-name tables plus per-field pointer masks are
-    // module-level constants; collect every distinct layout before emitting
-    // function bodies.
+    // Object and closure field-name tables, per-field pointer masks and the
+    // `console.log` type descriptors are module-level constants; collect every
+    // distinct one before emitting function bodies.
     let mut layouts: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut descriptors: BTreeSet<String> = BTreeSet::new();
     for function in &module.functions {
+        let types = value_types(function);
         for block in &function.blocks {
             for instruction in &block.instructions {
                 match instruction {
@@ -70,6 +80,13 @@ pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<Stri
                         layouts
                             .insert((encode_field_names(&fields), encode_closure_flags(captures)));
                     }
+                    Instruction::Call { callee, args, .. } if callee == "console.log" => {
+                        if let Some(arg) = args.first() {
+                            if let Some(descriptor) = type_descriptor(&value_type(arg, &types)) {
+                                descriptors.insert(descriptor);
+                            }
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -77,7 +94,7 @@ pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<Stri
     }
     // Sorted insertion order makes the emitted IR byte-identical regardless
     // of hash-map iteration order (ADR-0032).
-    let object_globals: ObjectGlobals = layouts
+    let objects: BTreeMap<(String, String), ObjectLayout> = layouts
         .into_iter()
         .enumerate()
         .map(|(index, (names, flags))| {
@@ -90,17 +107,7 @@ pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<Stri
             )
         })
         .collect();
-    for layout in object_globals.values() {
-        let names_key = object_globals
-            .iter()
-            .find(|(_, value)| value.names == layout.names)
-            .map(|((names, _), _)| names)
-            .expect("layout exists");
-        let flags_key = object_globals
-            .iter()
-            .find(|(_, value)| value.flags == layout.flags)
-            .map(|((_, flags), _)| flags)
-            .expect("layout exists");
+    for ((names_key, flags_key), layout) in &objects {
         let names_len = llvm_string_bytes(names_key);
         let flags_len = llvm_string_bytes(flags_key);
         let _ = writeln!(
@@ -114,15 +121,31 @@ pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<Stri
             layout.flags
         );
     }
-    if !object_globals.is_empty() {
+    let descriptors: BTreeMap<String, String> = descriptors
+        .into_iter()
+        .enumerate()
+        .map(|(index, descriptor)| (descriptor, format!("@desc_{index}")))
+        .collect();
+    for (descriptor, symbol) in &descriptors {
+        let _ = writeln!(
+            out,
+            "{symbol} = private unnamed_addr constant [{} x i8] c\"{descriptor}\\00\"",
+            descriptor.len() + 1
+        );
+    }
+    if !objects.is_empty() || !descriptors.is_empty() {
         let _ = writeln!(out);
     }
+    let globals = ModuleGlobals {
+        objects,
+        descriptors,
+    };
 
     for function in &module.functions {
         // ValueIds are per-function: each function needs its own type map, or
         // ID collisions would give call arguments the wrong LLVM type.
         let types = value_types(function);
-        emit_function(function, &types, &object_globals, &mut out)?;
+        emit_function(function, &types, &globals, &mut out)?;
     }
     // The C runtime always calls `navascript_main`; the synthetic entry holds
     // top-level statements and now has a reserved name that user code cannot
@@ -144,7 +167,7 @@ pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<Stri
 pub(super) fn emit_function(
     function: &IrFunction,
     types: &HashMap<ValueId, IrType>,
-    object_globals: &ObjectGlobals,
+    globals: &ModuleGlobals,
     out: &mut String,
 ) -> Result<(), CodegenError> {
     let ret_ty = llvm_type(&function.return_ty).map_err(|message| CodegenError { message })?;
@@ -246,7 +269,7 @@ pub(super) fn emit_function(
             if matches!(instruction, Instruction::Alloc { .. }) {
                 continue;
             }
-            emit_instruction(instruction, types, object_globals, out)?;
+            emit_instruction(instruction, types, globals, out)?;
             if let Some(result) = instruction.result() {
                 if is_gc_pointer(&instruction.result_type()) {
                     let _ = writeln!(out, "  store ptr %v{result}, ptr %gcr{result}");

@@ -74,12 +74,14 @@ for the driver's build pipeline.
 | `i32 navascript_as_bool(NavaScriptValue *)` | checked boolean unbox |
 | `const char *navascript_as_string(NavaScriptValue *)` | checked string unbox |
 | `double navascript_tag_of(NavaScriptValue *)` | runtime tag (0 number, 1 bigint, 2 boolean, 3 string, 4 reference, 5 null) |
+| `i32 navascript_truthy(NavaScriptValue *)` | JavaScript truthiness of a tagged value |
 | `void navascript_format_number(double, char *, size_t)` | JS-like number formatting |
 | `char *navascript_number_to_string(double)` | numeric coercion for `+` |
 | `i64 navascript_bigint_div(i64, i64)` | checked bigint division (zero/overflow diagnosed) |
 | `i64 navascript_bigint_mod(i64, i64)` | checked bigint modulo (zero divisor diagnosed) |
 | `i64 navascript_bigint_pow(i64, i64)` | checked bigint power (negative exponent/overflow diagnosed) |
 | `char *navascript_string_concat(const char *, const char *)` | string concatenation |
+| `i32 navascript_string_truthy(const char *)` | JavaScript truthiness of a string (null/empty are falsy) |
 | `i32 navascript_string_equals(const char *, const char *)` | string content equality |
 | `i64 navascript_string_length(const char *)` | byte length |
 | `char *navascript_string_char_at(const char *, i64)` | single-character string |
@@ -90,7 +92,8 @@ for the driver's build pipeline.
 | `ptr navascript_object_new(i64, ptr, ptr)` | object with NUL-separated field-name table and pointer mask |
 | `navascript_object_set_{f64,i64,bool,ptr}(ptr, i64, value)` | bounds-checked field write |
 | `navascript_object_get_{f64,i64,bool,ptr}(ptr, i64)` | bounds-checked field read |
-| `navascript_console_log_{f64,i64,bool,str}(value)` | stdout printing |
+| `navascript_console_log_{f64,i64,bool,str}(value)` | stdout printing of scalar values |
+| `void navascript_console_log_value(void *, const char *)` | descriptor-driven printing of arrays, objects, functions and tagged values (ADR-0037) |
 
 Field names are stored for future reflection/debugging; field access by the
 compiler uses the index in the inferred type's sorted field list. Bounds are
@@ -100,7 +103,7 @@ checked on every access.
 
 `tests/runtime/runtime_test.c` is compiled by `clang` at `-O0` and `-O2` and
 run by `tests/runtime/runtime.rs`; it covers 16-byte alignment, strings,
-number coercion, substring/char-code bounds, array/object slot access
+number coercion and JavaScript number formatting, truthiness, substring/char-code bounds, array/object slot access
 (including bigint slots), bigint div/mod/pow, cross-slot isolation, typed
 tracing through isolated array/object/box/chain edges, ignored non-heap
 pointers, cycles, nested frames, global roots, adjacent-free coalescing and

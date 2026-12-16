@@ -844,6 +844,47 @@ a new number and references the old one. Keep entries short and factual.
 
 ---
 
+## ADR-0037 — Audit fixes: value printing, truthiness, number formatting, top-level statements and parenthesised types
+
+- **Date:** 2026-12-15
+- **Status:** Accepted
+- **Context:** A code-first audit (every source file read, each suspected gap
+  confirmed with a failing program before changing behaviour) found several
+  defects. `console.log` on arrays/objects passed the raw pointer to the
+  C-string overload and printed heap bytes; `any`/mixed-union values were
+  rejected by `console.log` and conditionals despite being accepted by the
+  checker; string conditions treated `""` as truthy; exponent float literals
+  such as `1e-7` emitted LLVM-unparseable constants; `1e-07`-style output and
+  15-digit rounding diverged from JavaScript number formatting; top-level
+  `if`/blocks were rejected by the parser although the checker and IR already
+  lowered program-scope statements; parenthesised types such as
+  `(string | null)[]` were rejected; literal indices silently saturated
+  through `as i64`; and `char_class` truncated fractional code points.
+- **Decision:** Codegen emits a static layout descriptor per `console.log`
+  aggregate/tagged argument (element and field types in slot order) and the
+  runtime prints arrays/objects recursively from typed slots and header field
+  names, rendering cycles as `[Circular]` and function values as
+  `[Function]`; tagged boxes print by payload. Truthiness is implemented in
+  the runtime (`navascript_truthy` for boxes, `navascript_string_truthy` for
+  strings) following JavaScript. Number formatting implements the
+  `Number#toString` algorithm (shortest round-trip digits via repeated
+  `strtod` checks, positional layout in `[1e-6, 1e21)`, scientific outside
+  it). LLVM float literals always carry a decimal point; non-finite constants
+  use exact bit patterns. The parser accepts every statement form at program
+  scope and treats `(T)` as grouping while `(…) => U` remains a function type.
+  Literal indices are range-checked at codegen, `char_class` rejects
+  non-integer code points, and `console.log` with no argument remains a
+  diagnosed error. Array literals stay homogeneous (diagnosed, not unified),
+  consistent with explicit boxing for `any`/unions.
+- **Consequences:** The defects above are covered by native tests
+  (`examples/console_values.ns`, `examples/top_level_statements.ns`), codegen
+  IR assertions and C runtime unit tests. Aggregate printing reads typed
+  slots only, so it cannot reinterpret payloads, but values whose static type
+  is opaque are still diagnosed rather than guessed. `console.log` remains
+  single-argument; multi-argument JavaScript formatting is out of scope.
+
+---
+
 ## Template for new decisions
 
 ```

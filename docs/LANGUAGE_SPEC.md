@@ -80,9 +80,10 @@ and the intent to grow toward broad compatibility. Status values mirror
 - [x] Function signatures `(a: number) => string` — type-checked; arity and
   argument types checked at calls. Function types are first-class values
   (ADR-0027): they may be stored in variables, arrays and object fields,
-  passed as arguments and returned; `console.log` of a function value is
-  diagnosed. A nested function type in an annotation needs a type alias
-  because of a parser ambiguity.
+  passed as arguments and returned; `console.log` of a function value prints
+  `[Function]` (ADR-0037). Parenthesised types group as in TypeScript, so
+  `(string | null)[]` and nested function types such as
+  `((number) => number)[]` parse directly (ADR-0037).
 - [x] Type aliases `type Foo = ...`, including chains and cycle diagnostics.
 - [x] Interfaces `interface Foo { ... }`, with structural field checking.
 
@@ -147,6 +148,10 @@ and the intent to grow toward broad compatibility. Status values mirror
 
 - [x] Variable declarations (`let`, `const`, `var`)
 - [x] Expression statements
+- [x] Statements at program scope — `if`, loops, `try`, blocks and the other
+  statement forms may appear at top level and run in order in the synthetic
+  entry function (ADR-0037); declarations and expression items behave as
+  before.
 - [x] Blocks and lexical scope (checked by the type checker)
 - [x] `if` / `else`, including unbraced single-statement branches
 - [x] `return`
@@ -209,9 +214,15 @@ and the intent to grow toward broad compatibility. Status values mirror
 - [x] Exceptions (Phase 6, ADR-0028) — same-function `throw`/`try`/`catch`/
   `finally` work natively; the catch type constrains thrown values. Runtime
   bounds/field errors still terminate the process (they are not catchable).
-- [~] `console.log` — numbers, booleans, strings and bigints print natively;
-  object and array values are not meaningfully supported (their raw bytes are
-  printed). No fix is scheduled in the current Phase 6 increment.
+- [x] `console.log` — numbers (JavaScript `Number#toString` layout),
+  booleans, strings and bigints print natively; arrays print as
+  `[1, 2]`, objects as `{x: 1}`, tagged `any` values by payload, and
+  function values as `[Function]` (ADR-0037). It takes exactly one argument;
+  calling it with none is a compile-time error. Condition truthiness follows
+  JavaScript for every supported type: `0`, `NaN`, `0n`, `""`, `false` and
+  `null` are falsy, everything else (including empty arrays and objects) is
+  truthy. Array literals must be homogeneous — mixed elements are diagnosed
+  rather than unified, matching the explicit-boxing model for `any`/unions.
 
 ## 9. First acceptance program
 

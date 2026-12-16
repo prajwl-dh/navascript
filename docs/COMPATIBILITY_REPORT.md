@@ -48,7 +48,7 @@ Executed-pass rate: 100.0% (19/19 executed cases).
 | `d_ts_resolution` | modules | skip | skip | .d.ts and package resolution |
 | `decorators` | syntax | skip | skip | Decorators |
 | `exceptions` | runtime | match | pass | Same-function throw, catch and finally |
-| `float_format` | known-difference | differ | pass | Floating-point result formatting |
+| `float_format` | runtime | match | pass | Floating-point result formatting |
 | `functions_inference` | typing | match | pass | Function calls, recursion and inferred return types |
 | `general_iterables` | runtime | skip | skip | for-of over general iterables |
 | `generics` | typing | match | pass | Generic functions and interfaces with explicit type arguments |
@@ -108,12 +108,6 @@ Executed-pass rate: 100.0% (19/19 executed cases).
 
 - Expectation: skip (outcome: skip)
 - Reason: Decorators are deferred and outside the initial language scope (COMPATIBILITY.md §6).
-
-### `float_format` — Floating-point result formatting
-
-- Expectation: differ (outcome: pass)
-- Reason: Node prints the shortest round-trip representation (0.30000000000000004); the NavaScript runtime formats a compact decimal (0.3).
-- Measured Node output: `0.30000000000000004`
 
 ### `general_iterables` — for-of over general iterables
 
