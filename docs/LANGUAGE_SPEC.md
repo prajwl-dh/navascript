@@ -6,8 +6,8 @@ and the intent to grow toward broad compatibility. Status values mirror
 
 > Full TypeScript compatibility is a long-term target. The Phase 7 compatibility
 > suite (`tests/compatibility/corpus/`, report in `docs/COMPATIBILITY_REPORT.md`)
-> measures a representative subset: 19 executed cases pass (13 matches and 6
-> documented divergences); 13 unsupported cases are skipped. Do not claim
+> measures a representative subset: 26 executed cases pass (22 matches and 4
+> documented divergences); 9 unsupported cases are skipped. Do not claim
 > compatibility beyond what that report and `COMPATIBILITY.md` prove.
 
 ## 1. Source files
@@ -24,10 +24,11 @@ and the intent to grow toward broad compatibility. Status values mirror
 - [x] Keywords: `let`, `const`, `var`, `function`, `return`, `if`, `else`,
   `true`, `false`, `null`, `any`, `void`, `type`, `interface`, `import`, `export`,
   `class`, `extends`, `new`, `this`, `super`, `while`, `do`, `for`, `break`,
-  `continue`, `throw`, `try`, `catch`, `finally`, `async`, `await`.
-- [ ] Keyword `switch` (its feature is unimplemented; not yet recognized by the
-  lexer). `of` in `for-of` and `from` in imports are
-  contextual, not keywords.
+  `continue`, `throw`, `try`, `catch`, `finally`, `async`, `await`, `switch`,
+  `case`, `default`.
+- `of` in `for-of` and `from` in imports are contextual, not keywords.
+  Reserved words are legal property names after `.`/`?.` and in object
+  literals (`p.catch`, `{ catch: 1 }`).
 - [x] Identifiers: Unicode letters, `_`, `$`, then alphanumeric/`_`/`$`.
 - [x] Numeric literals: decimal integers and floats (including exponents),
   hex (`0x`), binary (`0b`) and octal (`0o`) integers, and `_` separators.
@@ -36,16 +37,20 @@ and the intent to grow toward broad compatibility. Status values mirror
   form are diagnostics; a suffix that starts a longer identifier (`123nfoo`) is
   not treated as a bigint.
 - [x] String literals: single and double quotes with `\n`, `\t`, `\r`, `\0`,
-  `\\`, `\"`, `\'`, `\xNN`, `\uNNNN` and `\u{...}` escapes. Template literals
-  are not yet supported.
+  `\\`, `\"`, `\'`, `\xNN`, `\uNNNN` and `\u{...}` escapes.
+- [x] Template literals (ADR-0039): backtick strings with `${expr}`
+  substitutions (arbitrarily nestable), desugared to string concatenation at
+  parse time, so numeric interpolation coerces like `+`. Unterminated
+  templates and empty substitutions are diagnosed.
 - [x] Operators: arithmetic (`+ - * / % **`), comparison (`== === != !== < <=
   >= >`), logical (`&& ||`), unary (`! - + ++ --`), assignment (`=`), compound
   assignment (`+= -= *= /= %=`), ternary (`?:`), and `=>` in function *type
   annotations* and arrow expressions.
-- [x] Optional chaining (`a?.b`, `a?.[i]`) — Phase 6; reference-typed results
-  only. Lowering emits an `IsNull` branch, but the checker rejects a nullable
-  receiver (`T | null`), so `?.` cannot observe null yet; narrowing on
-  `b != null` does work (ADR-0025).
+- [x] Optional chaining (`a?.b`, `a?.[i]`) — Phase 6; nullable receivers
+  (`T | null`) are accepted (ADR-0039): the null path yields `undefined`
+  (tagged, for scalar and reference results alike) and the value path boxes
+  into the same tagged union. Non-optional access on a nullable receiver is
+  still diagnosed; narrowing on `b != null` also works (ADR-0025).
 - [x] Optional calls (`a?.()`) — Phase 6; parsed and type-checked for callability
   and arity. Named callees lower as direct calls; function values lower as
   indirect calls (ADR-0027). No null branch is emitted because NavaScript has no
@@ -66,11 +71,15 @@ and the intent to grow toward broad compatibility. Status values mirror
 - [x] `string` — NUL-terminated GC-managed buffers (Phase 5); literals, `+`,
   `length`, indexing and equality work natively.
 - [x] `void`
-- [~] `null` — type-checks and prints as `null`; usable as the null member of a
+- [x] `null` — type-checks, prints as `null`, and a bare inferred `null`
+  (`let x = null`) lowers natively (ADR-0039); usable as the null member of a
   nullable reference union (`string | null`), where narrowing observes it.
-  `?.` on a nullable receiver is currently diagnosed. A bare inferred `null`
-  still cannot be lowered (its IR type is opaque).
-- [ ] `undefined` — not yet implemented.
+- [x] `undefined` (ADR-0039) — a shadowable literal with its own type;
+  prints `undefined`, is falsy, and boxes via `to_any_undefined()` (tag 6).
+  It shares the null-pointer representation, so `null === undefined` and
+  `undefined === null` evaluate `true` here (JavaScript: `false` for strict
+  equality; loose `==` is `true` in both). Optional chaining on a nullable
+  receiver yields it.
 
 ### Composites (Phase 2 type checking; native layout in Phase 5)
 - [x] Arrays `T[]` — type-checked; native literals, indexing, assignment and
@@ -96,8 +105,11 @@ and the intent to grow toward broad compatibility. Status values mirror
 - [x] Classes and inheritance (Phase 6) — `class C extends B` with fields,
   constructors, methods, `new C(...)`, `this` and `super(...)`. Inherited fields
   use a stable base-first layout and inherited constructors/methods are
-  available (ADR-0024). Dispatch is static (no virtual methods), and field
-  initialisers are not supported — assign fields in a constructor.
+  available (ADR-0024). Dispatch is static (no virtual methods). Field
+  initializers are supported (ADR-0039): they run per instance in declaration
+  order after `super(...)` in derived classes and before the constructor
+  body; constructor parameters are not in scope inside them, and a field
+  without an annotation takes its initializer's type.
 - [x] Structural typing (Phase 6) — union/intersection-aware assignability,
    optional properties, and merged layouts for interfaces and class instances.
 - [x] Union / intersection types (Phase 6) — `A | B` and `A & B` with nullable
@@ -108,7 +120,12 @@ and the intent to grow toward broad compatibility. Status values mirror
 - [x] Optional properties (`field?: T`) (Phase 6) — may be omitted from object
    literals; omitted reference fields are initialized to null and scalar ones
    to zero. Optional *parameters* remain unsupported.
-- [ ] Overloads
+- [x] Overloads (ADR-0039) — function overload signatures
+  (`function f(x: string): string;`) plus exactly one implementation;
+  calls resolve against signatures in source order (no match is diagnosed),
+  the implementation signature must accept every overload, and arguments
+  box into a tagged `any`/union implementation parameter at call sites.
+  Generic signatures and method overloads are diagnosed as unsupported.
 - [~] `any` — tagged value with explicit `to_any_*` / `as_*` conversions and
    no automatic narrowing (ADR-0034); `unknown` is an inference fallback only
 - [ ] Decorators (deferred)
@@ -116,7 +133,8 @@ and the intent to grow toward broad compatibility. Status values mirror
 
 ## 4. Expressions
 
-- [x] Literals (number, bigint, string, boolean, null), identifiers
+- [x] Literals (number, bigint, string, template, boolean, null, undefined),
+  identifiers
 - [x] Binary/unary operators with TypeScript precedence
 - [x] Function calls (named functions lower as direct calls; function values
   lower as indirect calls — ADR-0027)
@@ -138,7 +156,7 @@ and the intent to grow toward broad compatibility. Status values mirror
 - [x] Closures / captured environments (Phase 6; ADR-0027) — captured bindings
   are shared cells, so closures observe assignments in the enclosing frame and
   vice versa; nested closures share the same cell. `this` is captured by value.
-- [ ] Template literals (deferred beyond Phase 6)
+- [x] Template literals — see §2 (ADR-0039)
 - [x] Ternary `cond ? a : b` (Phase 6)
 - [x] Exponentiation `a ** b` (right-associative, Phase 6)
 - [x] Compound assignment (`+=`, `-=`, `*=`, `/=`, `%=`) and `++`/`--`
@@ -161,11 +179,21 @@ and the intent to grow toward broad compatibility. Status values mirror
   loop; `continue` in a C-style `for` runs the update expression. Iteration over
   other iterables is not implemented.
 - [x] `throw` / `try` / `catch` / `finally` (Phase 6; ADR-0028) — `throw expr;`
-  and `try { ... } catch (e: T) { ... } [finally { ... }]`; same-function
-  handling with ordinary IR branches, nested try and optional finally. A catch
-  binding needs a type annotation; cross-function throws, `return`/`break`/
-  `continue` out of protected regions and `throw` in catch/finally are diagnosed.
-- [ ] `switch`
+  and `try { ... } catch [(e [: T])] { ... } [finally { ... }]`; same-function
+  handling with ordinary IR branches, nested try and optional finally. The
+  catch annotation is optional (ADR-0039): an unannotated binding's type is
+  the union of thrown types (mixed unions box at the throw site), and the
+  binding itself may be omitted (`catch { ... }`). Cross-function throws,
+  `return`/`break`/`continue` out of protected regions and `throw` in
+  catch/finally are diagnosed.
+- [x] `switch` (ADR-0039) — `switch (disc) { case v: ... default: ... }` with
+  strict-equality dispatch in source order, fallthrough, `break` (exits the
+  switch), and `continue` targeting an enclosing loop. Case types must be
+  comparable with the discriminant (null/undefined pairings allowed); all
+  clause bodies share one scope. An exhaustive switch (has `default`, every
+  clause returns/throws, no `break`) satisfies a function's return
+  obligation. Equality narrowing of the discriminant inside a clause is not
+  performed.
 
 ## 6. Functions
 
@@ -180,10 +208,12 @@ and the intent to grow toward broad compatibility. Status values mirror
   parameters, returns, arrays and object fields and are called via an indirect
   ABI. Recursive self-capture of an arrow binding is unsupported; use a named
   function.
-- [x] Async functions and promises (Phase 6; ADR-0029) — `async function`
-  returns `Promise<T>`, `await` unwraps it. Promises are synchronous values:
-  no suspension, event loop, `.then`/`.catch` or `Promise.all`; only named
-  async functions are parsed.
+- [x] Async functions and promises (ADR-0029/0039) — `async function` and
+  async arrows return `Promise<T>`, `await` unwraps it. Promises are
+  synchronous values: no suspension or event loop, and no `Promise.all`.
+  `Promise.resolve(v)` (with flattening), `p.then(cb)` and `p.catch(cb)`
+  (pass-through: promises never reject) are supported. Async methods are
+  diagnosed.
 
 ## 7. Modules
 
@@ -193,7 +223,10 @@ and the intent to grow toward broad compatibility. Status values mirror
    Phase 6 resolves relative paths and extensionless `.ns` specifiers from the
    entry file, deduplicates visited files and handles cycles; `.d.ts`, package
    resolution and per-file namespaces are not implemented (ADR-0026).
-- [ ] JavaScript interop (Phase 7, best effort)
+- [~] JavaScript interop — the `Math` object (`max`, `min`, `abs`, `floor`,
+  `ceil`, `round`, `sqrt`, `pow`) with JavaScript semantics (ADR-0039) and
+  the documented stdlib builtins; broader Node.js interop remains deferred
+  (see `COMPATIBILITY.md` §6).
 
 ## 8. Runtime semantics
 

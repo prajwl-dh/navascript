@@ -237,6 +237,19 @@ impl FreeNameCollector {
                     self.block(finally);
                 }
             }
+            StmtKind::Switch(stmt) => {
+                self.expr(&stmt.discriminant);
+                let outer = self.bound.clone();
+                for case in &stmt.cases {
+                    if let Some(test) = &case.test {
+                        self.expr(test);
+                    }
+                    for statement in &case.body {
+                        self.statement(statement);
+                    }
+                }
+                self.bound = outer;
+            }
             StmtKind::Block(block) => self.block(block),
             StmtKind::Break | StmtKind::Continue | StmtKind::Empty => {}
         }

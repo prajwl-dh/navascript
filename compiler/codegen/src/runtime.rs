@@ -43,6 +43,11 @@ pub const RUNTIME_FILES: &[(&str, &str, &str)] = &[
         include_str!("../../../runtime/stack/stack.c"),
     ),
     (
+        "math.c",
+        "math/math.c",
+        include_str!("../../../runtime/math/math.c"),
+    ),
+    (
         "unicode.c",
         "unicode/unicode.c",
         include_str!("../../../runtime/unicode/unicode.c"),
@@ -61,6 +66,13 @@ pub const RUNTIME_FILES: &[(&str, &str, &str)] = &[
 
 pub(super) const RUNTIME_DECLS: &[&str] = &[
     "declare double @llvm.pow.f64(double, double) nounwind readnone",
+    "declare double @llvm.fabs.f64(double) nounwind readnone",
+    "declare double @llvm.floor.f64(double) nounwind readnone",
+    "declare double @llvm.ceil.f64(double) nounwind readnone",
+    "declare double @llvm.sqrt.f64(double) nounwind readnone",
+    "declare double @navascript_math_max(double, double) nounwind",
+    "declare double @navascript_math_min(double, double) nounwind",
+    "declare double @navascript_math_round(double) nounwind",
     "declare void @navascript_console_log_f64(double) nounwind",
     "declare void @navascript_console_log_bool(i32) nounwind",
     "declare void @navascript_console_log_str(ptr) nounwind",
@@ -122,12 +134,15 @@ pub(super) const RUNTIME_DECLS: &[&str] = &[
     "declare ptr @navascript_box_bigint(i64)",
     "declare ptr @navascript_box_bool(i32)",
     "declare ptr @navascript_box_string(ptr)",
+    "declare ptr @navascript_box_ref(ptr)",
+    "declare ptr @navascript_box_undefined()",
     "declare ptr @navascript_box_null()",
     "declare double @navascript_as_number(ptr)",
     "declare i64 @navascript_as_bigint(ptr)",
     "declare i32 @navascript_as_bool(ptr)",
     "declare ptr @navascript_as_string(ptr)",
     "declare double @navascript_tag_of(ptr)",
+    "declare i32 @navascript_dynamic_equals(ptr, ptr)",
     "declare ptr @navascript_array_push_number(ptr, double) nounwind",
     "declare ptr @navascript_array_push_string(ptr, ptr) nounwind",
 ];

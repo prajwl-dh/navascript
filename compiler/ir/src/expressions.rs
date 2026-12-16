@@ -27,6 +27,10 @@ impl FunctionBuilder {
             }
             ExprKind::Ident(name) => match self.lookup_binding(name) {
                 Some(binding) => self.load_binding(&binding),
+                // Unbound `undefined` (the checker resolved it to the
+                // undefined type) lowers to the undefined literal; a user
+                // binding named `undefined` wins via lookup above.
+                None if matches!(lowerer.expr_ty(expr), IrType::Undefined) => Value::Undefined,
                 None => self.named_function_value(name, expr.span, lowerer),
             },
             ExprKind::Binary { op, left, right } => {
@@ -41,10 +45,10 @@ impl FunctionBuilder {
                         | AstBinaryOp::StrictEq
                         | AstBinaryOp::NotEq
                         | AstBinaryOp::StrictNotEq
-                ) && (matches!(lhs, Value::Null)
-                    || matches!(rhs, Value::Null));
+                ) && (matches!(lhs, Value::Null | Value::Undefined)
+                    || matches!(rhs, Value::Null | Value::Undefined));
                 if null_comparison {
-                    let target = if matches!(lhs, Value::Null) {
+                    let target = if matches!(lhs, Value::Null | Value::Undefined) {
                         rhs.clone()
                     } else {
                         lhs.clone()
@@ -64,6 +68,25 @@ impl FunctionBuilder {
                     }
                 } else if *op == AstBinaryOp::Add {
                     self.emit_add(lhs, rhs, lhs_ty, rhs_ty, result);
+                } else if (lhs_ty == IrType::Dynamic || rhs_ty == IrType::Dynamic)
+                    && matches!(
+                        op,
+                        AstBinaryOp::Eq
+                            | AstBinaryOp::StrictEq
+                            | AstBinaryOp::NotEq
+                            | AstBinaryOp::StrictNotEq
+                    )
+                {
+                    self.emit_dynamic_equal(result, lhs, &lhs_ty, rhs, &rhs_ty);
+                    if matches!(op, AstBinaryOp::NotEq | AstBinaryOp::StrictNotEq) {
+                        let negated = self.fresh_value();
+                        self.emit(Instruction::Unary {
+                            result: negated,
+                            op: UnaryOp::Not,
+                            operand: Value::Local(result),
+                        });
+                        return Value::Local(negated);
+                    }
                 } else if lhs_ty == IrType::BigInt {
                     self.emit(Instruction::BigIntBinary {
                         result,
@@ -177,7 +200,12 @@ impl FunctionBuilder {
                 let ty = lowerer.expr_ty(expr);
                 self.lower_ternary(condition, then_expr, else_expr, ty, lowerer)
             }
-            ExprKind::Arrow { params, body, .. } => self.lower_arrow(expr, params, body, lowerer),
+            ExprKind::Arrow {
+                params,
+                body,
+                is_async,
+                ..
+            } => self.lower_arrow(expr, params, body, *is_async, lowerer),
             ExprKind::Call {
                 callee,
                 args,
@@ -191,12 +219,15 @@ impl FunctionBuilder {
             } => {
                 let object_ty = lowerer.expr_ty(object);
                 if *optional {
+                    let result_ty = lowerer.expr_ty(expr);
                     return self.lower_optional_access(
                         super::operators::OptionalAccess {
                             object,
                             target: super::operators::OptionalTarget::Index(index),
                             object_ty,
-                            result_ty: lowerer.expr_ty(expr),
+                            result_ty: result_ty.clone(),
+                            nullable: lowerer.expr_is_nullable(object),
+                            inner_ty: lowerer.optional_inner_ty(expr, result_ty),
                             span: expr.span,
                         },
                         lowerer,
@@ -234,12 +265,15 @@ impl FunctionBuilder {
             } => {
                 let object_ty = lowerer.expr_ty(object);
                 if *optional {
+                    let result_ty = lowerer.expr_ty(expr);
                     return self.lower_optional_access(
                         super::operators::OptionalAccess {
                             object,
                             target: super::operators::OptionalTarget::Member(property),
                             object_ty,
-                            result_ty: lowerer.expr_ty(expr),
+                            result_ty: result_ty.clone(),
+                            nullable: lowerer.expr_is_nullable(object),
+                            inner_ty: lowerer.optional_inner_ty(expr, result_ty),
                             span: expr.span,
                         },
                         lowerer,

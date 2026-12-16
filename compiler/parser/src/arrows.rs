@@ -9,8 +9,14 @@ impl Parser<'_> {
     /// Look past a parenthesised parameter list (and optional return type) for
     /// `=>`, without consuming anything.
     pub(super) fn arrow_ahead(&self) -> bool {
+        self.arrow_ahead_from(self.pos)
+    }
+
+    /// `arrow_ahead` starting the scan at an explicit token index (used after
+    /// an `async` prefix, where `(` is one token ahead).
+    pub(super) fn arrow_ahead_from(&self, start: usize) -> bool {
         let mut depth = 0usize;
-        let mut index = self.pos;
+        let mut index = start;
         while index < self.tokens.len() {
             match self.tokens[index].kind {
                 TokenKind::LParen => depth += 1,
@@ -64,11 +70,20 @@ impl Parser<'_> {
     /// Parse `(params) [=> return type] => body`.
     pub(super) fn parse_paren_arrow(&mut self, start: usize) -> Option<Expr> {
         let params = self.parse_arrow_params()?;
-        self.parse_arrow(params, start)
+        self.parse_arrow(params, start, false)
     }
 
     /// Parse the `ident => body` shorthand.
     pub(super) fn parse_ident_arrow(&mut self, token: &Token) -> Option<Expr> {
+        self.parse_ident_arrow_async(token, false)
+    }
+
+    /// Parse the `ident => body` shorthand, optionally `async`.
+    pub(super) fn parse_ident_arrow_async(
+        &mut self,
+        token: &Token,
+        is_async: bool,
+    ) -> Option<Expr> {
         self.bump(); // identifier already checked by the caller
         let param = Param {
             name: navascript_ast::Ident {
@@ -78,7 +93,47 @@ impl Parser<'_> {
             ty: None,
             span: Span::new(self.file, token.start as usize, token.end as usize),
         };
-        self.parse_arrow(vec![param], token.start as usize)
+        self.parse_arrow(vec![param], token.start as usize, is_async)
+    }
+
+    /// Parse an async arrow: `async (params) [: R] => body`,
+    /// `async ident => body`, or `async => body` (parameter named `async`).
+    pub(super) fn parse_async_arrow(&mut self, token: &Token) -> Option<Expr> {
+        let start = token.start as usize;
+        let next = self.tokens.get(self.pos + 1).map(|next| next.kind);
+        match next {
+            Some(TokenKind::LParen) if self.arrow_ahead_from(self.pos + 1) => {
+                self.bump(); // `async`
+                let params = self.parse_arrow_params()?;
+                self.parse_arrow(params, start, true)
+            }
+            Some(TokenKind::Ident)
+                if self
+                    .tokens
+                    .get(self.pos + 2)
+                    .is_some_and(|next| next.kind == TokenKind::Arrow) =>
+            {
+                self.bump(); // `async`
+                let ident = self.current().clone();
+                self.parse_ident_arrow_async(&ident, true)
+            }
+            Some(TokenKind::Arrow) => {
+                self.bump(); // `async`
+                let param = Param {
+                    name: navascript_ast::Ident {
+                        name: "async".to_owned(),
+                        span: Span::new(self.file, start, token.end as usize),
+                    },
+                    ty: None,
+                    span: Span::new(self.file, start, token.end as usize),
+                };
+                self.parse_arrow(vec![param], start, true)
+            }
+            _ => {
+                self.error("expected an expression", self.current_span());
+                None
+            }
+        }
     }
 
     /// Parse the parameter list after the opening `(`.
@@ -107,7 +162,12 @@ impl Parser<'_> {
         Some(params)
     }
 
-    pub(super) fn parse_arrow(&mut self, params: Vec<Param>, start: usize) -> Option<Expr> {
+    pub(super) fn parse_arrow(
+        &mut self,
+        params: Vec<Param>,
+        start: usize,
+        is_async: bool,
+    ) -> Option<Expr> {
         let return_ty = if self.eat(TokenKind::Colon) {
             Some(self.parse_type_annotation()?)
         } else {
@@ -125,6 +185,7 @@ impl Parser<'_> {
                 params,
                 return_ty,
                 body,
+                is_async,
             },
             span: Span::new(self.file, start, end),
         })

@@ -187,6 +187,23 @@ pub(super) fn decode_string(lexeme: &str) -> String {
     } else {
         &lexeme[quote.len_utf8()..]
     };
+    decode_escapes(inner)
+}
+
+/// Decode one template-literal chunk: strip the leading `` ` ``/`}` and the
+/// trailing `` ` `` (tail/no-substitution) or `${` (head/middle), then decode
+/// escapes the same way as string literals.
+pub(super) fn decode_template_part(lexeme: &str, tail: bool) -> String {
+    let inner = &lexeme[1..];
+    let inner = if tail {
+        inner.strip_suffix('`').unwrap_or(inner)
+    } else {
+        inner.strip_suffix("${").unwrap_or(inner)
+    };
+    decode_escapes(inner)
+}
+
+fn decode_escapes(inner: &str) -> String {
     let chars: Vec<char> = inner.chars().collect();
     let mut out = String::new();
     let mut index = 0;

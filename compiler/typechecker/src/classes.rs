@@ -6,7 +6,7 @@ use navascript_ast::{ClassDecl, ClassMember, ItemKind};
 use navascript_symbol::Type;
 
 use super::checker::Checker;
-use super::types::{Subst, resolve_named_type, union_layout_error};
+use super::types::{Subst, is_assignable, resolve_named_type, union_layout_error};
 
 /// Checked shape of a class, including inherited members.
 #[derive(Debug, Clone, PartialEq)]
@@ -122,7 +122,7 @@ impl Checker<'_> {
         let mut own_methods = Vec::new();
         for member in &decl.members {
             match member {
-                ClassMember::Field { name, ty } => {
+                ClassMember::Field { name, ty, .. } => {
                     let field_ty = ty
                         .as_ref()
                         .map(|annotation| self.resolve(&annotation.expr, &subst, name.span))
@@ -187,8 +187,72 @@ impl Checker<'_> {
                 }
             }
         }
+        // Second pass: check field initializers with `this` bound (constructor
+        // parameters are deliberately not in scope, as in JavaScript). An
+        // annotated field's initializer must be assignable to the field type;
+        // an unannotated field takes the initializer's inferred type.
+        let has_field_inits = decl
+            .members
+            .iter()
+            .any(|member| matches!(member, ClassMember::Field { init: Some(_), .. }));
+        if has_field_inits {
+            let instance = Type::ClassInstance {
+                name: decl.name.name.clone(),
+                fields: fields.clone(),
+            };
+            for member in &decl.members {
+                if let ClassMember::Field {
+                    name,
+                    ty: annotation,
+                    init: Some(init),
+                } = member
+                {
+                    self.symbols.enter_scope();
+                    self.insert_self(&decl.name.name, &instance, name.span);
+                    let inferred = self.infer_expr(init);
+                    self.symbols.leave_scope();
+                    let Some((_, field_ty)) = fields
+                        .iter_mut()
+                        .find(|(field_name, _)| field_name == &name.name)
+                    else {
+                        continue;
+                    };
+                    if annotation.is_some() {
+                        if !is_assignable(field_ty, &inferred, &self.aliases) {
+                            self.error(
+                                format!(
+                                    "cannot assign '{}' to '{}'",
+                                    inferred.display(),
+                                    field_ty.display()
+                                ),
+                                init.span,
+                            );
+                        }
+                    } else if *field_ty == Type::Unknown
+                        && !matches!(inferred, Type::Error | Type::Unknown)
+                    {
+                        if let Some(message) = union_layout_error(&inferred, &self.aliases) {
+                            self.error(message, name.span);
+                        }
+                        *field_ty = inferred;
+                    }
+                }
+            }
+        }
         let (ctor_params, has_ctor, ctor_owner) = if ctor_has_body {
             (ctor_params, true, Some(decl.name.name.clone()))
+        } else if has_field_inits {
+            // A synthetic constructor runs the initializers; when derived, it
+            // forwards all arguments to the base constructor (JavaScript's
+            // default-derived-constructor rule).
+            let forwarded = decl
+                .base
+                .as_ref()
+                .and_then(|base| self.classes.get(&base.name))
+                .filter(|info| info.has_ctor)
+                .map(|info| info.ctor_params.clone())
+                .unwrap_or_default();
+            (forwarded, true, Some(decl.name.name.clone()))
         } else if let Some(base) = decl
             .base
             .as_ref()

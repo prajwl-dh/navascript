@@ -6,7 +6,10 @@ use navascript_ast::{Block, FunctionDecl, Ident, ItemKind, Stmt, StmtKind, TypeF
 use navascript_symbol::{Symbol, SymbolKind, Type};
 
 use super::checker::Checker;
-use super::types::{Subst, async_return_type, resolve_named_type, union_layout_error};
+use super::types::{
+    Subst, async_return_type, is_assignable, is_tagged_union, resolve_named_type,
+    union_layout_error,
+};
 
 impl<'a> Checker<'a> {
     pub(super) fn collect_aliases(&mut self) {
@@ -78,8 +81,128 @@ impl<'a> Checker<'a> {
                         .unwrap_or(Type::Unknown);
                     self.declare(&decl.name, ty, SymbolKind::Variable);
                 }
-                ItemKind::Function(decl) => self.declare_function(decl),
+                ItemKind::Function(decl) => {
+                    if decl.body.is_none() {
+                        self.declare_overload_signature(decl);
+                    } else {
+                        self.declare_function(decl);
+                    }
+                }
                 _ => {}
+            }
+        }
+        self.validate_overloads();
+    }
+
+    /// Register one overload signature (`function f(x: string): void;`). The
+    /// implementation remains the symbol-table entry under the same name;
+    /// calls resolve against these signatures first (see `infer_call`).
+    fn declare_overload_signature(&mut self, decl: &FunctionDecl) {
+        if !decl.type_params.is_empty() {
+            self.error(
+                "overload signatures cannot declare type parameters".to_owned(),
+                decl.name.span,
+            );
+        }
+        let subst = self.type_param_subst(&decl.type_params);
+        let params: Vec<Type> = decl
+            .params
+            .iter()
+            .map(|param| {
+                param
+                    .ty
+                    .as_ref()
+                    .map(|annotation| self.resolve(&annotation.expr, &subst, param.span))
+                    .unwrap_or(Type::Unknown)
+            })
+            .collect();
+        let ret = decl
+            .return_ty
+            .as_ref()
+            .map(|annotation| self.resolve(&annotation.expr, &subst, decl.name.span))
+            .unwrap_or(Type::Unknown);
+        let ret = async_return_type(ret, decl.is_async);
+        for ty in &params {
+            if let Some(message) = union_layout_error(ty, &self.aliases) {
+                self.error(message, decl.name.span);
+            }
+        }
+        if let Some(message) = union_layout_error(&ret, &self.aliases) {
+            self.error(message, decl.name.span);
+        }
+        self.overloads
+            .entry(decl.name.name.clone())
+            .or_default()
+            .push((
+                Type::Function {
+                    params,
+                    ret: Box::new(ret),
+                },
+                decl.name.span,
+            ));
+    }
+
+    /// Every overload set needs an implementation whose signature accepts
+    /// each overload's parameters and returns a compatible type.
+    fn validate_overloads(&mut self) {
+        let names: Vec<String> = self.overloads.keys().cloned().collect();
+        for name in names {
+            let signatures = self.overloads.get(&name).cloned().unwrap_or_default();
+            let Some(impl_ty) = self.symbols.lookup(&name).map(|symbol| symbol.ty.clone()) else {
+                for (_, span) in &signatures {
+                    self.error(
+                        format!("overload signatures of '{name}' require an implementation"),
+                        *span,
+                    );
+                }
+                continue;
+            };
+            let Type::Function {
+                params: impl_params,
+                ret: impl_ret,
+            } = &impl_ty
+            else {
+                continue;
+            };
+            for (signature, span) in &signatures {
+                let Type::Function { params, ret } = signature else {
+                    continue;
+                };
+                if params.len() != impl_params.len() {
+                    self.error(
+                        format!(
+                            "implementation of '{name}' must have {} parameter(s) to match its overloads",
+                            params.len()
+                        ),
+                        *span,
+                    );
+                    continue;
+                }
+                for (expected, actual) in impl_params.iter().zip(params) {
+                    // A tagged (any/union) implementation parameter accepts
+                    // every overload parameter: call sites box into it.
+                    let boxed_ok =
+                        matches!(expected, Type::Any) || is_tagged_union(expected, &self.aliases);
+                    if !boxed_ok && !is_assignable(expected, actual, &self.aliases) {
+                        self.error(
+                            format!(
+                                "implementation of '{name}' cannot accept parameter of type '{}'",
+                                actual.display()
+                            ),
+                            *span,
+                        );
+                    }
+                }
+                if !is_assignable(impl_ret, ret, &self.aliases) {
+                    self.error(
+                        format!(
+                            "implementation of '{name}' returns '{}', incompatible with overload return '{}'",
+                            impl_ret.display(),
+                            ret.display()
+                        ),
+                        *span,
+                    );
+                }
             }
         }
     }
@@ -188,6 +311,11 @@ impl<'a> Checker<'a> {
                 }
                 StmtKind::For(stmt) => self.collect_returns(&stmt.body.statements, found),
                 StmtKind::ForOf(stmt) => self.collect_returns(&stmt.body.statements, found),
+                StmtKind::Switch(stmt) => {
+                    for case in &stmt.cases {
+                        self.collect_returns(&case.body, found);
+                    }
+                }
                 StmtKind::Block(block) => self.collect_returns(&block.statements, found),
                 _ => {}
             }

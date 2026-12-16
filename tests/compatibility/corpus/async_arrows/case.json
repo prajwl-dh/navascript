@@ -1,7 +1,6 @@
 {
   "id": "async_arrows",
-  "title": "Async arrows and methods",
+  "title": "Async arrow functions",
   "category": "runtime",
-  "expect": "skip",
-  "reason": "Only async function declarations are parsed; async arrows/methods are diagnosed (ADR-0029)."
+  "expect": "match"
 }

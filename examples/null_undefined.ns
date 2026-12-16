@@ -1,0 +1,23 @@
+// Bare `null` variables, the `undefined` literal, and optional chaining on
+// nullable receivers (which yields `undefined`, exactly as in JavaScript).
+let x = null;
+console.log(x);
+console.log(undefined);
+let u: undefined = undefined;
+console.log(u);
+console.log(x == null);
+console.log(undefined === undefined);
+let boxed: any = to_any_undefined();
+console.log(tag_of(boxed));
+console.log(boxed);
+let s: string | null = null;
+console.log(s?.length);
+let t: string | null = "hello";
+console.log(t?.length);
+let arr: number[] | null = null;
+console.log(arr?.length);
+console.log(arr?.[0]);
+function show(v: undefined): void {
+    console.log(v);
+}
+show(undefined);

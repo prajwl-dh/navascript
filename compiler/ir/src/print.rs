@@ -256,5 +256,6 @@ fn value_name(value: &Value) -> String {
         Value::String(global) => format!("@{global}"),
         Value::Function { name, .. } => format!("fn @{name}"),
         Value::Null => "null".to_owned(),
+        Value::Undefined => "undefined".to_owned(),
     }
 }

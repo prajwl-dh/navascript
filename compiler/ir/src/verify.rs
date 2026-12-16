@@ -358,6 +358,7 @@ fn verify_function(function: &IrFunction, module: &IrModule, errors: &mut Vec<Ve
                             | IrType::Array(_)
                             | IrType::Object(_)
                             | IrType::Function { .. }
+                            | IrType::Undefined
                             | IrType::Opaque
                     ) {
                         errors.push(error(

@@ -18,6 +18,9 @@ pub enum Type {
     Boolean,
     Void,
     Null,
+    /// The `undefined` value: distinct from `null` (`console.log` prints
+    /// `undefined`), represented by the null pointer with this static type.
+    Undefined,
     Array(Box<Type>),
     Union(Vec<Type>),
     Intersection(Vec<Type>),
@@ -56,6 +59,7 @@ impl Type {
             Type::Boolean => "boolean".to_owned(),
             Type::Void => "void".to_owned(),
             Type::Null => "null".to_owned(),
+            Type::Undefined => "undefined".to_owned(),
             Type::Array(inner) => format!("{}[]", inner.display()),
             Type::Union(members) => members
                 .iter()
@@ -100,6 +104,7 @@ impl Type {
     pub fn runtime_category(&self) -> &'static str {
         match self {
             Type::Null => "null",
+            Type::Undefined => "undefined",
             Type::Number => "number",
             Type::BigInt => "bigint",
             Type::Boolean => "boolean",

@@ -29,7 +29,15 @@ impl FunctionBuilder {
             .last_mut()
             .expect("try context present")
             .catch_used = true;
+        let expr_ty = lowerer.expr_ty(expr);
         let value = self.lower_expr(expr, lowerer);
+        // An unannotated catch may hold a mixed union: box into the slot's
+        // Dynamic representation when the slot is tagged.
+        let value = if context.value_ty == IrType::Dynamic {
+            self.box_to_dynamic(value, &expr_ty)
+        } else {
+            value
+        };
         self.store(context.value_slot, context.value_ty, value);
         let end = self.current.expect("a throw always has a current block");
         self.set_terminator(end, Terminator::Br(context.catch_block));
@@ -47,10 +55,13 @@ impl FunctionBuilder {
         let value_ty = lowerer
             .typed
             .types
-            .get(&stmt.catch_param.name.span)
+            .get(&stmt.span)
             .map(|ty| ir_type_from_symbol(ty, &lowerer.current_subst))
             .filter(|ty| *ty != IrType::Opaque)
-            .unwrap_or_else(|| ir_type(&stmt.catch_param.ty));
+            .unwrap_or_else(|| match &stmt.catch_param {
+                Some(param) => ir_type(&param.ty),
+                None => IrType::Dynamic,
+            });
         let value_slot = self.alloc(value_ty.clone());
         let catch_block = self.new_block("catch");
         let finally_block = stmt
@@ -82,7 +93,9 @@ impl FunctionBuilder {
             let param_slot = self.alloc(value_ty.clone());
             let thrown = self.load(value_slot, value_ty.clone());
             self.store(param_slot, value_ty.clone(), thrown);
-            self.declare(&stmt.catch_param.name, param_slot);
+            if let Some(param) = &stmt.catch_param {
+                self.declare(&param.name, param_slot);
+            }
             let end = self.lower_unprotected_block(&stmt.catch_body, lowerer, catch_block);
             if let Some(end) = end {
                 self.set_terminator(end, Terminator::Br(convergence));

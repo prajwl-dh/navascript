@@ -1,0 +1,18 @@
+// Unannotated and omitted catch bindings: the binding type is inferred from
+// the thrown values (a mixed union boxes into a tagged value).
+try { throw "bad"; } catch (e) { console.log(e); }
+try { throw 7; } catch (e) { console.log(e); }
+try { throw true; } catch { console.log("caught"); }
+function describe(n: number): void {
+    try {
+        if (n > 0) {
+            throw "positive";
+        } else {
+            throw 42;
+        }
+    } catch (e) {
+        console.log(e);
+    }
+}
+describe(1);
+describe(0);

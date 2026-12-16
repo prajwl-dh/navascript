@@ -76,7 +76,9 @@ pub struct FunctionDecl {
     pub type_params: Vec<Ident>,
     pub params: Vec<Param>,
     pub return_ty: Option<TypeAnnotation>,
-    pub body: Block,
+    /// `None` for an overload signature (`function f(x: string): void;`);
+    /// exactly one declaration per name carries the implementation body.
+    pub body: Option<Block>,
 }
 
 /// A class declaration. Fields and methods are inherited from `base` at type
@@ -94,6 +96,10 @@ pub enum ClassMember {
     Field {
         name: Ident,
         ty: Option<TypeAnnotation>,
+        /// Optional initializer (`x: number = 7`), evaluated per instance in
+        /// declaration order at construction (after `super(...)` in derived
+        /// classes), before the constructor body proper.
+        init: Option<super::expr::Expr>,
     },
     Constructor {
         params: Vec<Param>,
@@ -142,6 +148,8 @@ pub enum StmtKind {
     Throw(Expr),
     /// `try { ... } catch (e: T) { ... } finally { ... }` (ADR-0028).
     Try(TryStmt),
+    /// `switch (disc) { case v: ... default: ... }` with fallthrough.
+    Switch(SwitchStmt),
     Block(Block),
     Empty,
 }
@@ -159,13 +167,33 @@ pub enum ElseBranch {
     Block(Block),
 }
 
-/// A `try` statement with an annotated catch binding and an optional `finally`.
+/// A `try` statement: `try { ... } catch [(e [: T])] { ... } [finally { ... }]`.
+/// The catch binding and its annotation are both optional; an unannotated
+/// binding's type is inferred from the thrown values (see the type checker).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TryStmt {
     pub body: Block,
-    pub catch_param: Param,
+    pub catch_param: Option<Param>,
     pub catch_body: Block,
     pub finally_body: Option<Block>,
+    /// Span of the whole statement; the checker records the resolved catch
+    /// type under it for IR lowering (including the no-binding form).
+    pub span: Span,
+}
+
+/// A `switch` statement: discriminant plus ordered case clauses.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SwitchStmt {
+    pub discriminant: super::expr::Expr,
+    pub cases: Vec<SwitchCase>,
+}
+
+/// One `case test:` (or `default:` when `test` is `None`) clause; `body`
+/// falls through into the next clause when it completes normally.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SwitchCase {
+    pub test: Option<super::expr::Expr>,
+    pub body: Vec<Stmt>,
 }
 
 /// Shared shape for `while (c) b` and `do b while (c)`.

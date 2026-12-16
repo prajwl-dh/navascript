@@ -4,7 +4,9 @@ use navascript_ast::{BinaryOp, Expr, ExprKind, ObjectField, Span, UnaryOp};
 use navascript_lexer::TokenKind;
 
 use super::parser::Parser;
-use super::parser::{decode_bigint, decode_number, decode_string};
+use super::parser::{
+    decode_bigint, decode_number, decode_string, decode_template_part, token_span,
+};
 
 impl<'a> Parser<'a> {
     pub(super) fn parse_expr(&mut self, min_prec: u8) -> Option<Expr> {
@@ -152,7 +154,7 @@ impl<'a> Parser<'a> {
             match self.kind() {
                 TokenKind::Dot => {
                     self.bump();
-                    let property = self.parse_ident("expected a property name")?;
+                    let property = self.parse_property_name()?;
                     let span = Span::new(
                         self.file,
                         expr.span.start as usize,
@@ -192,6 +194,75 @@ impl<'a> Parser<'a> {
         Some(expr)
     }
 
+    /// Parse a template literal with substitutions, desugaring to nested
+    /// string concatenation: `` `a${x}b${y}c` `` becomes
+    /// `(((("a" + x) + "b") + y) + "c")`, so the checker's existing
+    /// string-concatenation rules (with numeric coercion) apply unchanged.
+    pub(super) fn parse_template_literal(
+        &mut self,
+        head: &navascript_lexer::Token,
+    ) -> Option<Expr> {
+        self.bump(); // TemplateHead
+        let mut expr = Expr {
+            kind: ExprKind::String(decode_template_part(&head.lexeme, false)),
+            span: token_span(head, self.file),
+        };
+        loop {
+            let part = self.parse_expr(0)?;
+            let span = Span::new(self.file, expr.span.start as usize, part.span.end as usize);
+            expr = Expr {
+                kind: ExprKind::Binary {
+                    op: BinaryOp::Add,
+                    left: Box::new(expr),
+                    right: Box::new(part),
+                },
+                span,
+            };
+            match self.kind() {
+                TokenKind::TemplateMiddle => {
+                    let token = self.current().clone();
+                    self.bump();
+                    let text = Expr {
+                        kind: ExprKind::String(decode_template_part(&token.lexeme, false)),
+                        span: token_span(&token, self.file),
+                    };
+                    let span =
+                        Span::new(self.file, expr.span.start as usize, text.span.end as usize);
+                    expr = Expr {
+                        kind: ExprKind::Binary {
+                            op: BinaryOp::Add,
+                            left: Box::new(expr),
+                            right: Box::new(text),
+                        },
+                        span,
+                    };
+                }
+                TokenKind::TemplateTail => {
+                    let token = self.current().clone();
+                    self.bump();
+                    let text = Expr {
+                        kind: ExprKind::String(decode_template_part(&token.lexeme, true)),
+                        span: token_span(&token, self.file),
+                    };
+                    let span =
+                        Span::new(self.file, expr.span.start as usize, text.span.end as usize);
+                    return Some(Expr {
+                        kind: ExprKind::Binary {
+                            op: BinaryOp::Add,
+                            left: Box::new(expr),
+                            right: Box::new(text),
+                        },
+                        span,
+                    });
+                }
+                _ => {
+                    self.error("expected '}' or template continuation", self.current_span());
+                    return None;
+                }
+            }
+        }
+    }
+
     pub(super) fn parse_primary(&mut self) -> Option<Expr> {
         let token = self.current().clone();
         let (kind, end) = match self.kind() {
@@ -215,6 +286,16 @@ impl<'a> Parser<'a> {
             TokenKind::String => {
                 self.bump();
                 (ExprKind::String(decode_string(&token.lexeme)), token.end)
+            }
+            TokenKind::TemplateNoSubstitution => {
+                self.bump();
+                (
+                    ExprKind::String(decode_template_part(&token.lexeme, true)),
+                    token.end,
+                )
+            }
+            TokenKind::TemplateHead => {
+                return self.parse_template_literal(&token);
             }
             TokenKind::True | TokenKind::False => {
                 self.bump();
@@ -277,6 +358,7 @@ impl<'a> Parser<'a> {
                     span: Span::new(self.file, token.start as usize, end),
                 });
             }
+            TokenKind::Async => return self.parse_async_arrow(&token),
             TokenKind::Ident => return self.parse_primary_ident(&token),
             TokenKind::LBracket => {
                 self.bump();
@@ -299,7 +381,7 @@ impl<'a> Parser<'a> {
                 let mut fields = Vec::new();
                 while self.kind() != TokenKind::RBrace && self.kind() != TokenKind::Eof {
                     let field_start = self.current().start;
-                    let name = self.parse_ident("expected a property name")?;
+                    let name = self.parse_property_name()?;
                     self.expect(TokenKind::Colon, "expected ':' after property name")?;
                     let value = self.parse_expr(0)?;
                     let field_end = self.previous_end(field_start as usize);

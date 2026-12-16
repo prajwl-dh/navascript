@@ -1,0 +1,12 @@
+// Function overloads: signatures are checked at call sites in source order;
+// the single implementation (here taking `any`) receives boxed arguments.
+function describe(v: string): string;
+function describe(v: number): string;
+function describe(v: any): string {
+    if (tag_of(v) == 3) {
+        return "text:" + as_string(v);
+    }
+    return "number";
+}
+console.log(describe("hi"));
+console.log(describe(42));

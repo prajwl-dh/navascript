@@ -133,6 +133,9 @@ impl<'a> Lowerer<'a> {
         decl: &FunctionDecl,
         specialization: Option<(String, HashMap<String, IrType>)>,
     ) {
+        let Some(body) = &decl.body else {
+            return; // overload signature: only the implementation is emitted
+        };
         let (name, subst) = match specialization {
             Some((name, subst)) => (name, subst),
             None => (decl.name.name.clone(), HashMap::new()),
@@ -177,7 +180,7 @@ impl<'a> Lowerer<'a> {
                 }
             }
         }
-        builder.set_captured_names(captures_in_block(&decl.body));
+        builder.set_captured_names(captures_in_block(body));
 
         let entry = builder.function.entry;
         for (index, param) in decl.params.iter().enumerate() {
@@ -191,7 +194,7 @@ impl<'a> Lowerer<'a> {
             }
         }
 
-        let end = builder.lower_block(&decl.body, self, entry);
+        let end = builder.lower_block(body, self, entry);
         if let Some(block) = end {
             let value = if return_ty == IrType::Void {
                 None
@@ -201,7 +204,7 @@ impl<'a> Lowerer<'a> {
                         "function '{}' may fall through without returning",
                         decl.name.name
                     ),
-                    decl.body.span,
+                    body.span,
                 );
                 Some(Value::Null)
             };
@@ -257,6 +260,28 @@ impl<'a> Lowerer<'a> {
             .map(|ty| ir_type_from_symbol(ty, &self.current_subst))
             .unwrap_or(IrType::Opaque)
     }
+
+    /// Whether the checked type of `expr` is a nullable union (`T | null`).
+    pub(super) fn expr_is_nullable(&self, expr: &Expr) -> bool {
+        matches!(
+            self.typed.types.get(&expr.span),
+            Some(Type::Union(members))
+                if members.iter().any(|member| matches!(member, Type::Null))
+        )
+    }
+
+    /// The value-path type of an optional access: the result type without the
+    /// `undefined` member the checker adds for nullable receivers.
+    pub(super) fn optional_inner_ty(&self, expr: &Expr, fallback: IrType) -> IrType {
+        if let Some(Type::Union(members)) = self.typed.types.get(&expr.span) {
+            for member in members {
+                if !matches!(member, Type::Undefined) {
+                    return ir_type_from_symbol(member, &self.current_subst);
+                }
+            }
+        }
+        fallback
+    }
 }
 
 pub(super) fn ir_type(annotation: &Option<TypeAnnotation>) -> IrType {
@@ -293,7 +318,16 @@ pub(super) fn ir_type_expr(expr: &TypeExpr) -> IrType {
             params: params.iter().map(ir_type_expr).collect(),
             ret: Box::new(ir_type_expr(ret)),
         },
-        TypeExpr::Generic { .. } | TypeExpr::Array(_) | TypeExpr::Object(_) => IrType::Opaque,
+        TypeExpr::Array(inner) => IrType::Array(Box::new(ir_type_expr(inner))),
+        TypeExpr::Object(fields) => IrType::Object(
+            fields
+                .iter()
+                .map(|field| (field.name.clone(), ir_type_expr(&field.ty)))
+                .collect(),
+        ),
+        // Generic references and aliases need checker resolution; callers
+        // that have it never reach this fallback.
+        TypeExpr::Generic { .. } => IrType::Opaque,
     }
 }
 
@@ -305,6 +339,11 @@ pub(super) fn ir_type_from_symbol(ty: &Type, subst: &HashMap<String, IrType>) ->
         Type::String => IrType::String,
         Type::Boolean => IrType::Boolean,
         Type::Void => IrType::Void,
+        // Bare `null` (and nullable-union members stripped below) use the
+        // null pointer; `undefined` keeps its own static type so printing
+        // stays distinct even though the representation is the same.
+        Type::Null => IrType::String,
+        Type::Undefined => IrType::Undefined,
         Type::Any => IrType::Dynamic,
         Type::ClassInstance { fields, .. } => IrType::Object(
             fields

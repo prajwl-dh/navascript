@@ -21,13 +21,13 @@ arbitrary failure cannot count as a pass where an exact output is pinned.
 
 | Outcome | Cases |
 | --- | ---: |
-| Passed (observed behaviour matched the expectation) | 19 |
+| Passed (observed behaviour matched the expectation) | 26 |
 | Failed (behaviour contradicted the expectation) | 0 |
-| Skipped (documented unsupported feature) | 13 |
+| Skipped (documented unsupported feature) | 9 |
 | Blocked (tool unavailable) | 0 |
-| **Total** | **32** |
+| **Total** | **35** |
 
-Executed-pass rate: 100.0% (19/19 executed cases).
+Executed-pass rate: 100.0% (26/26 executed cases).
 
 ## Results
 
@@ -35,11 +35,11 @@ Executed-pass rate: 100.0% (19/19 executed cases).
 | --- | --- | --- | --- | --- |
 | `arithmetic` | runtime | match | pass | Arithmetic, precedence and comparisons |
 | `arrays_objects` | runtime | match | pass | Array and object literals, access and mutation |
-| `async_arrows` | runtime | skip | skip | Async arrows and methods |
+| `async_arrows` | runtime | match | pass | Async arrow functions |
 | `async_await` | runtime | match | pass | Async functions and await with promise values |
 | `bigint_log` | known-difference | differ | pass | Bigint rendering in console.log |
-| `catch_bindings` | runtime | skip | skip | Untyped catch bindings |
-| `class_field_initializers` | runtime | skip | skip | Class field initialisers |
+| `catch_bindings` | runtime | match | pass | Untyped catch bindings |
+| `class_field_initializers` | runtime | match | pass | Class field initialisers |
 | `classes` | runtime | match | pass | Classes, constructors, methods and inheritance |
 | `closures` | runtime | match | pass | Closures, higher-order calls and shared captured bindings |
 | `conditional_types` | typing | skip | skip | Conditional and mapped types |
@@ -57,37 +57,25 @@ Executed-pass rate: 100.0% (19/19 executed cases).
 | `modules` | modules | match | pass | Module resolution through extensionless relative imports |
 | `node_interop` | modules | differ | pass | Node.js CommonJS interop |
 | `object_log` | known-difference | differ | pass | console.log of object and array values |
-| `optional_nullable` | known-difference | differ | pass | Optional chaining on a nullable receiver |
+| `optional_nullable` | runtime | match | pass | Optional chaining on a nullable receiver |
+| `overloads` | typing | match | pass | Function overloads |
 | `per_file_namespaces` | modules | skip | skip | Per-file module namespaces |
-| `promise_methods` | stdlib | skip | skip | Promise combinators and methods |
-| `stdlib_math` | stdlib | differ | pass | Math standard-library object |
+| `promise_methods` | stdlib | match | pass | Promise.resolve, .then and .catch |
+| `stdlib_math` | stdlib | match | pass | Math standard-library object |
 | `strings` | runtime | match | pass | String concatenation, length, indexing and equality |
 | `structural_types` | typing | match | pass | Interfaces and structural assignability with optional properties |
+| `switch` | runtime | match | pass | Switch statements with fallthrough |
+| `template_literals` | runtime | match | pass | Template literals with substitutions |
 | `type_error` | known-difference | differ | pass | Incompatible assignment diagnostics |
 | `virtual_dispatch` | runtime | skip | skip | Virtual method dispatch |
 
 ## Known differences and skipped cases
-
-### `async_arrows` — Async arrows and methods
-
-- Expectation: skip (outcome: skip)
-- Reason: Only async function declarations are parsed; async arrows/methods are diagnosed (ADR-0029).
 
 ### `bigint_log` — Bigint rendering in console.log
 
 - Expectation: differ (outcome: pass)
 - Reason: Node prints the n suffix (1n); NavaScript-backed bigints are i64 values and print as bare numbers (ADR-0022).
 - Measured Node output: `1n`
-
-### `catch_bindings` — Untyped catch bindings
-
-- Expectation: skip (outcome: skip)
-- Reason: NavaScript requires a type annotation on catch bindings, unlike JavaScript's untyped catch (ADR-0028).
-
-### `class_field_initializers` — Class field initialisers
-
-- Expectation: skip (outcome: skip)
-- Reason: Fields are declared without initialisers; assign them in a constructor instead (ADR-0024).
 
 ### `conditional_types` — Conditional and mapped types
 
@@ -137,27 +125,10 @@ Executed-pass rate: 100.0% (19/19 executed cases).
 - Measured Node output: `{ a: 1 }
 [ 1, 2 ]`
 
-### `optional_nullable` — Optional chaining on a nullable receiver
-
-- Expectation: differ (outcome: pass)
-- Reason: Node short-circuits s?.length to undefined; NavaScript diagnoses a nullable optional-chain receiver even though IR has an IsNull branch (ADR-0025).
-- Measured Node output: `undefined`
-
 ### `per_file_namespaces` — Per-file module namespaces
 
 - Expectation: skip (outcome: skip)
 - Reason: Imports are concatenated into one program, so names are module-wide rather than per-file; diagnostics refer to the combined source (ADR-0026).
-
-### `promise_methods` — Promise combinators and methods
-
-- Expectation: skip (outcome: skip)
-- Reason: Promises are synchronous values; .then, .catch, Promise.resolve and Promise.all are not provided (ADR-0029).
-
-### `stdlib_math` — Math standard-library object
-
-- Expectation: differ (outcome: pass)
-- Reason: Node provides Math.max; the NavaScript stdlib has no Math object, so the member call is diagnosed instead of executed.
-- Measured Node output: `2`
 
 ### `type_error` — Incompatible assignment diagnostics
 

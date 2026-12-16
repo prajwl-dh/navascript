@@ -49,6 +49,7 @@ impl<'a> Parser<'a> {
             | TokenKind::Continue
             | TokenKind::Throw
             | TokenKind::Try
+            | TokenKind::Switch
             | TokenKind::LBrace => ItemKind::Stmt(self.parse_stmt()?),
             _ => {
                 let expr = self.parse_expr(0)?;
@@ -90,7 +91,11 @@ impl<'a> Parser<'a> {
         } else {
             None
         };
-        let body = self.parse_block()?;
+        let body = if self.eat(TokenKind::Semicolon) {
+            None // overload signature: `function f(x: string): void;`
+        } else {
+            Some(self.parse_block()?)
+        };
         Some(FunctionDecl {
             name,
             is_async,
@@ -203,10 +208,16 @@ impl<'a> Parser<'a> {
                     } else {
                         None
                     };
+                    let init = if self.eat(TokenKind::Eq) {
+                        Some(self.parse_expr(0)?)
+                    } else {
+                        None
+                    };
                     self.expect_semicolon();
                     ClassMember::Field {
                         name: member_name,
                         ty,
+                        init,
                     }
                 }
             } else {
@@ -226,6 +237,56 @@ impl<'a> Parser<'a> {
             base,
             members,
             span: Span::new(self.file, start as usize, end),
+        })
+    }
+
+    /// Parse a property name after `.`/`?.` or in an object literal. Reserved
+    /// words are legal property names in JavaScript (`p.catch`, `{ catch: 1 }`).
+    pub(super) fn parse_property_name(&mut self) -> Option<Ident> {
+        let token = match self.kind() {
+            TokenKind::Ident
+            | TokenKind::Let
+            | TokenKind::Const
+            | TokenKind::Var
+            | TokenKind::Function
+            | TokenKind::Return
+            | TokenKind::If
+            | TokenKind::Else
+            | TokenKind::True
+            | TokenKind::False
+            | TokenKind::Null
+            | TokenKind::Any
+            | TokenKind::Void
+            | TokenKind::Type
+            | TokenKind::Interface
+            | TokenKind::Import
+            | TokenKind::Export
+            | TokenKind::Class
+            | TokenKind::Extends
+            | TokenKind::New
+            | TokenKind::This
+            | TokenKind::Super
+            | TokenKind::While
+            | TokenKind::Do
+            | TokenKind::For
+            | TokenKind::Break
+            | TokenKind::Continue
+            | TokenKind::Throw
+            | TokenKind::Try
+            | TokenKind::Catch
+            | TokenKind::Finally
+            | TokenKind::Async
+            | TokenKind::Await => self.current().clone(),
+            _ => {
+                self.error("expected a property name", self.current_span());
+                return None;
+            }
+        };
+        self.bump();
+        let span = token_span(&token, self.file);
+        Some(Ident {
+            name: token.lexeme,
+            span,
         })
     }
 

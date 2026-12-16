@@ -69,9 +69,12 @@ pub(super) struct Checker<'a> {
     pub(super) diagnostics: Vec<Diagnostic>,
     pub(super) types: HashMap<Span, Type>,
     pub(super) loop_depth: u32,
-    /// Catch types of enclosing `try` statements in the current function. A
+    /// Depth of enclosing `switch` statements, where `break` (but not
+    /// `continue`) is legal.
+    pub(super) switch_depth: u32,
+    /// Catch frames of enclosing `try` statements in the current function. A
     /// `throw` in a different function (e.g. an arrow body) has no handler.
-    pub(super) catch_types: Vec<Type>,
+    pub(super) catch_types: Vec<super::exceptions::CatchFrame>,
     /// Depth of `try`/`catch`/`finally` bodies, where abrupt control flow is
     /// not supported yet (ADR-0028).
     pub(super) protected_depth: u32,
@@ -87,6 +90,10 @@ pub(super) struct Checker<'a> {
     pub(super) class_resolved: HashSet<String>,
     /// Classes currently being resolved, to diagnose inheritance cycles.
     pub(super) class_resolving: HashSet<String>,
+    /// Overload signatures per function name (in source order), recorded with
+    /// the declaring name's span for compatibility diagnostics. The single
+    /// implementation lives in the symbol table under the same name.
+    pub(super) overloads: HashMap<String, Vec<(Type, Span)>>,
     pub(super) method_calls: HashMap<Span, String>,
     /// The class whose body is currently being checked (for `super(...)`).
     pub(super) current_class: Option<String>,
@@ -103,6 +110,7 @@ impl<'a> Checker<'a> {
             diagnostics: Vec::new(),
             types: HashMap::new(),
             loop_depth: 0,
+            switch_depth: 0,
             catch_types: Vec::new(),
             protected_depth: 0,
             throw_forbidden: 0,
@@ -112,6 +120,7 @@ impl<'a> Checker<'a> {
             classes: HashMap::new(),
             class_resolved: HashSet::new(),
             class_resolving: HashSet::new(),
+            overloads: HashMap::new(),
             method_calls: HashMap::new(),
             current_class: None,
             super_calls: HashMap::new(),
@@ -198,6 +207,10 @@ impl<'a> Checker<'a> {
             builtin("to_any_bool", vec![Type::Boolean], Type::Any),
             builtin("to_any_string", vec![string.clone()], Type::Any),
             builtin("to_any_null", vec![], Type::Any),
+            builtin("to_any_undefined", vec![], Type::Any),
+            // `Unknown` accepts any argument (like `console.log`'s parameter);
+            // the runtime tags the reference without inspecting it.
+            builtin("to_any_ref", vec![Type::Unknown], Type::Any),
             builtin("as_number", vec![Type::Any], number.clone()),
             builtin("as_bigint", vec![Type::Any], Type::BigInt),
             builtin("as_bool", vec![Type::Any], Type::Boolean),

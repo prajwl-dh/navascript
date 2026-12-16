@@ -198,6 +198,9 @@ static void print_box(const NavaScriptValue *boxed, PrintAncestors *ancestors,
     case 5:
         fputs("null", stdout);
         break;
+    case 6:
+        fputs("undefined", stdout);
+        break;
     default:
         fputs("[unknown]", stdout);
         break;
@@ -237,6 +240,9 @@ static void print_slot(const unsigned char *slot, const char *descriptor,
     }
     case 'f':
         fputs("[Function]", stdout);
+        break;
+    case 'u':
+        fputs("undefined", stdout);
         break;
     case '?': {
         NavaScriptValue *boxed;
@@ -279,6 +285,9 @@ void navascript_console_log_value(void *value, const char *descriptor) {
             break;
         case 'f':
             fputs("[Function]", stdout);
+            break;
+        case 'u':
+            fputs("undefined", stdout);
             break;
         case 's': {
             const char *text = (const char *)value;

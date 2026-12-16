@@ -1,0 +1,35 @@
+// Class field initializers run per instance in declaration order: after
+// `super(...)` in derived constructors, before the constructor body.
+class Counter { value: number = 7; }
+console.log(new Counter().value);
+class Pair {
+    a: number = 1;
+    b: number = this.a + 1;
+    constructor(x: number) {
+        this.a = x;
+    }
+}
+let p = new Pair(10);
+console.log(p.a);
+console.log(p.b);
+class Base {
+    base: number = 5;
+}
+class Derived extends Base {
+    own: number = this.base + 1;
+}
+console.log(new Derived().own);
+class WithCtor extends Base {
+    own2: number = this.base * 2;
+    constructor() {
+        super();
+    }
+}
+console.log(new WithCtor().own2);
+class Inferred {
+    label = "hi";
+    count = 3;
+}
+let inf = new Inferred();
+console.log(inf.label);
+console.log(inf.count);

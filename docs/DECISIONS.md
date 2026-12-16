@@ -914,6 +914,47 @@ a new number and references the old one. Keep entries short and factual.
 
 ---
 
+## ADR-0039 — Complete the pre-bootstrap language surface
+
+- **Date:** 2026-12-15
+- **Status:** Accepted
+- **Context:** The language specification still listed unimplemented items
+  that belong to the pre-self-hosting language: `switch`, `undefined`,
+  overloads, template literals, async arrows, class field initializers,
+  nullable optional chaining, unannotated/omitted catch bindings,
+  `Promise.resolve`/`.then`/`.catch`, the `Math` object, and bare inferred
+  `null` lowering. The directive for this increment was to implement every
+  remaining spec item that belongs before Phase 9 (self-hosting), verified
+  item by item.
+- **Decision:** Implement each item end-to-end (lexer → parser → checker →
+  IR → codegen/runtime) with native tests and flip its compatibility corpus
+  case from `skip`/`differ` to `match` where one exists. Notable designs:
+  `undefined` is a distinct static type over the null pointer (tag 6 when
+  boxed; strict `null === undefined` diverges and is documented);
+  template literals desugar to concatenation in the parser with a
+  nesting-aware lexer mode mirrored in the self-hosted lexer (token kinds
+  are append-only to preserve numbering parity); switch reuses the loop
+  break stack and gains exhaustive-return analysis; field initializers run
+  after `super(...)` in declaration order via explicit-constructor
+  injection or a synthetic forwarding constructor; overloads resolve
+  against signatures in source order with the implementation's tagged
+  parameters receiving boxed arguments (validated for compatibility).
+  Two latent bugs found along the way were fixed at the root: class methods
+  with array/object parameters lowered to opaque types (checker-resolved
+  parameter types now feed class lowering), and void-bodied expression
+  arrows emitted a value return.
+- **Consequences:** The corpus grows 32 → 35 cases (26 executed: 22 match,
+  4 differ; 9 skips). Explicitly *not* implemented, with reasons recorded in
+  `COMPATIBILITY.md` §6: decorators (need first-class class values, which
+  the static class model does not have), conditional/mapped types (need a
+  distributive type-level engine), `Promise.all`/rejection and real async
+  (need an event loop — promises here are synchronous values by design),
+  virtual dispatch, cross-function unwinding, per-file name scoping, and
+  arbitrary-precision bigint (i64 by documented scope). Overload
+  signatures cannot be generic and method overloads are diagnosed.
+
+---
+
 ## Template for new decisions
 
 ```

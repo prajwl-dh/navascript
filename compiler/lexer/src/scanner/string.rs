@@ -34,7 +34,7 @@ impl Scanner<'_> {
 
     /// Consume the body of an escape so the closing quote is found after
     /// multi-character escapes like `\u{1F600}` or `\x41`.
-    fn consume_escape(&mut self, start: usize) {
+    pub(super) fn consume_escape(&mut self, start: usize) {
         match self.peek() {
             Some('u') => {
                 self.advance_char();

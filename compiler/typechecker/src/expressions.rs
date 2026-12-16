@@ -52,6 +52,9 @@ impl<'a> Checker<'a> {
             ExprKind::SuperCall { args } => self.infer_super_call(args, expr.span),
             ExprKind::Ident(name) => match self.symbols.lookup(name) {
                 Some(symbol) => symbol.ty.clone(),
+                // `undefined` is a language literal, shadowable like an
+                // ordinary global: a user declaration wins via lookup above.
+                None if name == "undefined" => Type::Undefined,
                 None => {
                     self.error(format!("unknown identifier '{name}'"), expr.span);
                     Type::Error
@@ -136,13 +139,58 @@ impl<'a> Checker<'a> {
                 params,
                 return_ty,
                 body,
-            } => self.infer_arrow(params, return_ty, body),
+                is_async,
+            } => self.infer_arrow(params, return_ty, body, *is_async),
             ExprKind::Call {
                 callee,
                 args,
                 type_args,
                 ..
             } => {
+                // `Math` object: intercepted like `Promise` below; user
+                // bindings named `Math` win via the lookup check.
+                if let ExprKind::Member {
+                    object, property, ..
+                } = &callee.kind
+                {
+                    if matches!(&object.kind, ExprKind::Ident(name) if name == "Math")
+                        && self.symbols.lookup("Math").is_none()
+                        && matches!(
+                            property.as_str(),
+                            "max" | "min" | "abs" | "floor" | "ceil" | "round" | "sqrt" | "pow"
+                        )
+                    {
+                        let result = self.infer_math_call(property, args, expr.span);
+                        self.types.insert(expr.span, result.clone());
+                        return result;
+                    }
+                }
+                // Synchronous promise combinators (ADR-0029 extension):
+                // `Promise.resolve(v)`, `p.then(cb)` and `p.catch(cb)` get
+                // precise Promise types that a seeded `Unknown` signature
+                // cannot express. User bindings named `Promise` win.
+                if let ExprKind::Member {
+                    object, property, ..
+                } = &callee.kind
+                {
+                    if property == "resolve"
+                        && matches!(&object.kind, ExprKind::Ident(name) if name == "Promise")
+                        && self.symbols.lookup("Promise").is_none()
+                    {
+                        let result = self.infer_promise_resolve(args, expr.span);
+                        self.types.insert(expr.span, result.clone());
+                        return result;
+                    }
+                    if property == "then" || property == "catch" {
+                        let object_ty = resolve_named_type(&self.infer_expr(object), &self.aliases);
+                        if let Type::Promise(inner) = object_ty {
+                            let result =
+                                self.infer_promise_method(property, &inner, args, expr.span);
+                            self.types.insert(expr.span, result.clone());
+                            return result;
+                        }
+                    }
+                }
                 let (name, callee_ty, method_target) = match &callee.kind {
                     ExprKind::Ident(name) => (Some(name.clone()), self.infer_expr(callee), None),
                     ExprKind::Member {
@@ -338,6 +386,112 @@ impl<'a> Checker<'a> {
             | BinaryOp::StrictNotEq
             | BinaryOp::And
             | BinaryOp::Or => Type::Boolean,
+        }
+    }
+}
+
+impl<'a> Checker<'a> {
+    /// `Math.max/min/abs/floor/ceil/round/sqrt/pow`: all take numbers and
+    /// return a number; `max`/`min` are variadic (including zero arguments).
+    fn infer_math_call(&mut self, property: &str, args: &[Expr], span: Span) -> Type {
+        let expected = if property == "pow" { 2 } else { 1 };
+        let variadic = matches!(property, "max" | "min");
+        if !variadic && args.len() != expected {
+            self.error(
+                format!("expected {expected} arguments, found {}", args.len()),
+                span,
+            );
+        }
+        for arg in args {
+            let ty = self.infer_expr(arg);
+            if !is_assignable(&Type::Number, &ty, &self.aliases) {
+                self.error(
+                    format!(
+                        "Math.{property} arguments must be numbers, found '{}'",
+                        ty.display()
+                    ),
+                    arg.span,
+                );
+            }
+        }
+        Type::Number
+    }
+
+    /// `Promise.resolve(v)` / `Promise.resolve()`: adopts `v`'s type (or
+    /// flattens an existing promise, as in JavaScript).
+    fn infer_promise_resolve(&mut self, args: &[Expr], span: Span) -> Type {
+        if args.len() > 1 {
+            self.error(
+                format!("expected at most 1 arguments, found {}", args.len()),
+                span,
+            );
+            for arg in args {
+                self.infer_expr(arg);
+            }
+            return Type::Promise(Box::new(Type::Unknown));
+        }
+        match args.first() {
+            None => Type::Promise(Box::new(Type::Undefined)),
+            Some(arg) => {
+                let ty = resolve_named_type(&self.infer_expr(arg), &self.aliases);
+                match ty {
+                    Type::Promise(_) => ty,
+                    other => Type::Promise(Box::new(other)),
+                }
+            }
+        }
+    }
+
+    /// `p.then(cb)` / `p.catch(cb)` on a promise of `inner`. Promises here
+    /// never reject, so `catch` passes `p` through unchanged (the callback
+    /// is type-checked but not called); `then` unwraps one promise level
+    /// from the callback's return, matching JavaScript flattening.
+    fn infer_promise_method(
+        &mut self,
+        property: &str,
+        inner: &Type,
+        args: &[Expr],
+        span: Span,
+    ) -> Type {
+        if args.len() != 1 {
+            self.error(format!("expected 1 arguments, found {}", args.len()), span);
+            for arg in args {
+                self.infer_expr(arg);
+            }
+            return Type::Promise(Box::new(Type::Unknown));
+        }
+        let arg = &args[0];
+        let cb_ty = resolve_named_type(&self.infer_expr(arg), &self.aliases);
+        let Type::Function { params, ret } = cb_ty.clone() else {
+            if !matches!(cb_ty, Type::Error | Type::Unknown) {
+                self.error(
+                    format!(
+                        "{property}() requires a function, found '{}'",
+                        cb_ty.display()
+                    ),
+                    arg.span,
+                );
+            }
+            return Type::Promise(Box::new(Type::Unknown));
+        };
+        if property == "catch" {
+            return Type::Promise(Box::new(inner.clone()));
+        }
+        if let Some(first) = params.first() {
+            if !is_assignable(first, inner, &self.aliases) {
+                self.error(
+                    format!(
+                        "cannot assign '{}' to '{}'",
+                        inner.display(),
+                        first.display()
+                    ),
+                    arg.span,
+                );
+            }
+        }
+        match *ret {
+            Type::Promise(flattened) => Type::Promise(flattened),
+            other => Type::Promise(Box::new(other)),
         }
     }
 }

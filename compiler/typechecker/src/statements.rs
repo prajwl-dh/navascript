@@ -1,7 +1,8 @@
 //! Declaration checking, blocks and control-flow statements.
 
 use navascript_ast::{
-    Block, ForOfStmt, ForStmt, FunctionDecl, IfStmt, Stmt, StmtKind, VariableDecl, WhileStmt,
+    Block, ForOfStmt, ForStmt, FunctionDecl, IfStmt, Stmt, StmtKind, SwitchStmt, VariableDecl,
+    WhileStmt,
 };
 use navascript_symbol::{Symbol, SymbolKind, Type};
 
@@ -71,6 +72,9 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn check_function(&mut self, decl: &FunctionDecl) {
+        let Some(body) = &decl.body else {
+            return; // overload signature: registered in collect_declarations
+        };
         self.symbols.enter_scope();
         let outer_exceptions: ExceptionContext = self.suspend_exception_context();
         let outer_async = self.current_function_async.replace(decl.is_async);
@@ -100,10 +104,10 @@ impl<'a> Checker<'a> {
             .return_ty
             .as_ref()
             .map(|annotation| self.resolve(&annotation.expr, &subst, decl.name.span))
-            .unwrap_or_else(|| self.infer_return_type(&decl.body));
+            .unwrap_or_else(|| self.infer_return_type(body));
         let expected_ret = awaited_return_type(&declared_ret, decl.is_async);
 
-        self.check_block(&decl.body, Some(&expected_ret));
+        self.check_block(body, Some(&expected_ret));
         self.restore_exception_context(outer_exceptions);
         self.current_function_async = outer_async;
         self.symbols.leave_scope();
@@ -165,6 +169,7 @@ impl<'a> Checker<'a> {
             StmtKind::ForOf(stmt) => self.check_for_of(stmt, expected_ret),
             StmtKind::Throw(expr) => self.check_throw(expr, statement.span),
             StmtKind::Try(try_stmt) => self.check_try(try_stmt),
+            StmtKind::Switch(stmt) => self.check_switch(stmt, expected_ret),
             StmtKind::Break | StmtKind::Continue => {
                 let word = if matches!(statement.kind, StmtKind::Break) {
                     "break"
@@ -172,8 +177,23 @@ impl<'a> Checker<'a> {
                     "continue"
                 };
                 self.reject_abrupt(word, statement.span);
-                if self.loop_depth == 0 {
-                    self.error(format!("{word} outside a loop"), statement.span);
+                let valid = if word == "break" {
+                    self.loop_depth > 0 || self.switch_depth > 0
+                } else {
+                    self.loop_depth > 0
+                };
+                if !valid {
+                    self.error(
+                        format!(
+                            "{word} outside {}",
+                            if word == "break" {
+                                "a loop or switch"
+                            } else {
+                                "a loop"
+                            }
+                        ),
+                        statement.span,
+                    );
                 }
             }
             StmtKind::Block(block) => self.check_block(block, expected_ret),
@@ -182,6 +202,42 @@ impl<'a> Checker<'a> {
             }
             StmtKind::Empty => {}
         }
+    }
+
+    /// Check a `switch`: case tests must be comparable with the discriminant
+    /// (strict equality), and all clause bodies share one lexical scope as
+    /// in JavaScript. Equality narrowing of the discriminant inside a
+    /// matched clause is not performed (documented limitation).
+    pub(super) fn check_switch(&mut self, stmt: &SwitchStmt, expected_ret: Option<&Type>) {
+        let disc_ty = resolve_named_type(&self.infer_expr(&stmt.discriminant), &self.aliases);
+        self.symbols.enter_scope();
+        self.switch_depth += 1;
+        for case in &stmt.cases {
+            if let Some(test) = &case.test {
+                let test_ty = resolve_named_type(&self.infer_expr(test), &self.aliases);
+                let comparable = matches!(disc_ty, Type::Error | Type::Unknown)
+                    || matches!(test_ty, Type::Error | Type::Unknown)
+                    || matches!(disc_ty, Type::Null | Type::Undefined)
+                    || matches!(test_ty, Type::Null | Type::Undefined)
+                    || is_assignable(&disc_ty, &test_ty, &self.aliases)
+                    || is_assignable(&test_ty, &disc_ty, &self.aliases);
+                if !comparable {
+                    self.error(
+                        format!(
+                            "case type '{}' does not match switch type '{}'",
+                            test_ty.display(),
+                            disc_ty.display()
+                        ),
+                        test.span,
+                    );
+                }
+            }
+            for statement in &case.body {
+                self.check_stmt(statement, expected_ret);
+            }
+        }
+        self.switch_depth -= 1;
+        self.symbols.leave_scope();
     }
 
     pub(super) fn check_if(&mut self, if_stmt: &IfStmt, expected_ret: Option<&Type>) {

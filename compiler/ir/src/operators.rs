@@ -7,6 +7,50 @@ use super::ir::{BinaryOp, Instruction, IrType, Terminator, Value, ValueId};
 use super::lower::Lowerer;
 
 impl FunctionBuilder {
+    /// Box a concrete value into the tagged Dynamic representation via the
+    /// matching `to_any_*` builtin. Already-Dynamic values pass through.
+    pub(super) fn box_to_dynamic(&mut self, value: Value, ty: &IrType) -> Value {
+        if *ty == IrType::Dynamic {
+            return value;
+        }
+        let (callee, args): (&str, Vec<Value>) = match ty {
+            IrType::Number => ("to_any_number", vec![value]),
+            IrType::BigInt => ("to_any_bigint", vec![value]),
+            IrType::Boolean => ("to_any_bool", vec![value]),
+            IrType::String => ("to_any_string", vec![value]),
+            IrType::Undefined => ("to_any_undefined", Vec::new()),
+            _ => ("to_any_ref", vec![value]),
+        };
+        let boxed = self.fresh_value();
+        self.emit(Instruction::Call {
+            result: Some(boxed),
+            result_ty: IrType::Dynamic,
+            callee: callee.to_owned(),
+            args,
+        });
+        Value::Local(boxed)
+    }
+
+    /// Strict equality for tagged values: box both sides to Dynamic, then
+    /// compare by tag and payload via the runtime helper.
+    pub(super) fn emit_dynamic_equal(
+        &mut self,
+        result: ValueId,
+        lhs: Value,
+        lhs_ty: &IrType,
+        rhs: Value,
+        rhs_ty: &IrType,
+    ) {
+        let lhs = self.box_to_dynamic(lhs, lhs_ty);
+        let rhs = self.box_to_dynamic(rhs, rhs_ty);
+        self.emit(Instruction::Call {
+            result: Some(result),
+            result_ty: IrType::Boolean,
+            callee: "dynamic_equals".to_owned(),
+            args: vec![lhs, rhs],
+        });
+    }
+
     /// Emit `+`, coercing a numeric operand to a string when the other is a
     /// string (JavaScript-style concatenation).
     pub(super) fn emit_add(
@@ -172,6 +216,8 @@ impl FunctionBuilder {
             target,
             object_ty,
             result_ty,
+            nullable,
+            inner_ty,
             span,
         } = access;
         let slot = self.alloc(result_ty.clone());
@@ -195,7 +241,20 @@ impl FunctionBuilder {
         );
 
         self.current = Some(null_block);
-        self.store(slot, result_ty.clone(), Value::Null);
+        if nullable {
+            // Nullable receiver: the null path yields tagged `undefined`;
+            // the result slot is Dynamic by construction (checker union).
+            let boxed = self.fresh_value();
+            self.emit(Instruction::Call {
+                result: Some(boxed),
+                result_ty: IrType::Dynamic,
+                callee: "to_any_undefined".to_owned(),
+                args: Vec::new(),
+            });
+            self.store(slot, result_ty.clone(), Value::Local(boxed));
+        } else {
+            self.store(slot, result_ty.clone(), Value::Null);
+        }
         self.set_terminator(null_block, Terminator::Br(join));
 
         self.current = Some(value_block);
@@ -220,6 +279,18 @@ impl FunctionBuilder {
                     index,
                 });
             }
+            (OptionalTarget::Member("length"), None, IrType::String) => {
+                self.emit(Instruction::StringLength {
+                    result,
+                    value: object_value.clone(),
+                });
+            }
+            (OptionalTarget::Member("length"), None, IrType::Array(_)) => {
+                self.emit(Instruction::ArrayLength {
+                    result,
+                    array: object_value.clone(),
+                });
+            }
             (OptionalTarget::Member(property), None, IrType::Object(fields)) => {
                 if let Some((field_index, (_, field_ty))) = fields
                     .iter()
@@ -238,7 +309,14 @@ impl FunctionBuilder {
             }
             _ => lowerer.error("unsupported optional access target in IR", span),
         }
-        self.store(slot, result_ty.clone(), Value::Local(result));
+        if nullable && inner_ty != IrType::Dynamic {
+            // Box the value-path result to match the tagged-undefined null
+            // path: the join slot holds a Dynamic in both branches.
+            let boxed = self.box_to_dynamic(Value::Local(result), &inner_ty);
+            self.store(slot, result_ty.clone(), boxed);
+        } else {
+            self.store(slot, result_ty.clone(), Value::Local(result));
+        }
         self.set_terminator(value_block, Terminator::Br(join));
 
         self.current = Some(join);
@@ -256,6 +334,11 @@ pub(super) struct OptionalAccess<'a> {
     pub target: OptionalTarget<'a>,
     pub object_ty: IrType,
     pub result_ty: IrType,
+    /// The receiver's checked type is a nullable union: the null path boxes
+    /// `undefined` and the value path boxes into the Dynamic result.
+    pub nullable: bool,
+    /// The value-path result type before boxing (result without `undefined`).
+    pub inner_ty: IrType,
     pub span: Span,
 }
 

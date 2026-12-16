@@ -100,6 +100,7 @@ pub(super) fn value_type(value: &Value, defs: &HashMap<ValueId, (IrType, BlockId
         Value::String(_) => IrType::String,
         Value::Function { ty, .. } => (**ty).clone(),
         Value::Null => IrType::Opaque,
+        Value::Undefined => IrType::Undefined,
         Value::Param(index) | Value::Local(index) => defs
             .get(index)
             .map(|(ty, _)| ty.clone())

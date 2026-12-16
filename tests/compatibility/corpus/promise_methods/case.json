@@ -1,7 +1,6 @@
 {
   "id": "promise_methods",
-  "title": "Promise combinators and methods",
+  "title": "Promise.resolve, .then and .catch",
   "category": "stdlib",
-  "expect": "skip",
-  "reason": "Promises are synchronous values; .then, .catch, Promise.resolve and Promise.all are not provided (ADR-0029)."
+  "expect": "match"
 }

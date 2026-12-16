@@ -247,6 +247,20 @@ NavaScriptValue *navascript_box_string(const char *value) {
     return boxed;
 }
 
+NavaScriptValue *navascript_box_ref(void *value) {
+    NavaScriptValue *boxed = navascript_box_alloc();
+    boxed->tag = 4;
+    boxed->payload.ref = value;
+    return boxed;
+}
+
+NavaScriptValue *navascript_box_undefined(void) {
+    NavaScriptValue *boxed = navascript_box_alloc();
+    boxed->tag = 6;
+    boxed->payload.ref = NULL;
+    return boxed;
+}
+
 NavaScriptValue *navascript_box_null(void) {
     NavaScriptValue *boxed = navascript_box_alloc();
     boxed->tag = 5;
@@ -277,6 +291,39 @@ const char *navascript_as_string(NavaScriptValue *value) {
     return (const char *)expect_tag(value, 3, "as_string: value is not a string")->payload.ref;
 }
 
+/* Strict equality for tagged values: same tag and equal payload (strings by
+ * content, references by identity, NaN unequal to itself). `null` (5) and
+ * `undefined` (6) are distinct tags, so `null === undefined` is false here —
+ * loose `==` between them is lowered to an IsNull test instead. */
+int navascript_dynamic_equals(NavaScriptValue *left, NavaScriptValue *right) {
+    if (left == NULL || right == NULL) {
+        return left == right;
+    }
+    if (left->tag != right->tag) {
+        return 0;
+    }
+    switch (left->tag) {
+    case 0:
+        return left->payload.number == right->payload.number;
+    case 1:
+        return left->payload.bigint == right->payload.bigint;
+    case 2:
+        return left->payload.boolean == right->payload.boolean;
+    case 3: {
+        const char *a = (const char *)left->payload.ref;
+        const char *b = (const char *)right->payload.ref;
+        if (a == NULL || b == NULL) {
+            return a == b;
+        }
+        return strcmp(a, b) == 0;
+    }
+    case 4:
+        return left->payload.ref == right->payload.ref;
+    default:
+        return 1; /* null and undefined each equal themselves */
+    }
+}
+
 double navascript_tag_of(NavaScriptValue *value) {
     if (value == NULL) {
         navascript_runtime_error("tag_of: null value");
@@ -302,6 +349,7 @@ int navascript_truthy(NavaScriptValue *value) {
         return text != NULL && text[0] != '\0';
     }
     case 5:
+    case 6: /* null and undefined are both falsy */
         return 0;
     default:
         return 1;

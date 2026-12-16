@@ -576,6 +576,184 @@ fn deep_recursion_is_diagnosed_not_a_crash() {
     }
 }
 
+#[test]
+fn null_and_undefined_run_natively() {
+    let Some(binary) = compile("null_undefined.ns", "null-undefined", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary).output().expect("run null/undefined");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "null\nundefined\nundefined\ntrue\ntrue\n6\nundefined\n\
+         undefined\n5\nundefined\nundefined\nundefined\n"
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn untyped_catch_bindings_run_natively() {
+    let Some(binary) = compile("catch_bindings.ns", "catch-bindings", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary).output().expect("run catch bindings");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "bad\n7\ncaught\npositive\n42\n"
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn async_arrows_run_natively() {
+    let Some(binary) = compile("async_arrows.ns", "async-arrows", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary).output().expect("run async arrows");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1\n42\n42\n");
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn field_initializers_run_natively() {
+    let Some(binary) = compile("field_initializers.ns", "field-inits", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary)
+        .output()
+        .expect("run field initializers");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "7\n10\n2\n6\n10\nhi\n3\n"
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn promise_methods_run_natively() {
+    let Some(binary) = compile("promise_methods.ns", "promise-methods", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary).output().expect("run promise methods");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "1\n42\n3\n20\nundefined\n6\n"
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn switch_statements_run_natively() {
+    let Some(binary) = compile("switch.ns", "switch", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary).output().expect("run switch");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "one\nthree\nother\nB\nC\n0\n2\nboxed two\nsame object\nnull\n"
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn template_literals_run_natively() {
+    let Some(binary) = compile("template_literals.ns", "templates", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary)
+        .output()
+        .expect("run template literals");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "hello world\nplain\na3bxc\nn=42, again=42\nnested inner 42 done\n1\n"
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn array_typed_method_params_run_natively() {
+    let Some(binary) = compile("method_array_params.ns", "method-array-params", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary)
+        .output()
+        .expect("run method array params");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "6\n5\n");
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn math_object_runs_natively() {
+    let Some(binary) = compile("math_object.ns", "math-object", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary).output().expect("run Math object");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "2\n9\n2\n-Infinity\nInfinity\n3.5\n2\n-3\n3\n3\n-2\n2\n4\n1024\nNaN\n"
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn overloads_run_natively() {
+    let Some(binary) = compile("overloads.ns", "overloads", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary).output().expect("run overloads");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "text:hi\nnumber\n");
+    let _ = std::fs::remove_file(binary);
+}
+
 fn gc_expected_output() -> &'static str {
     "alive\nkept\nbeta\nalpha\nhello pre-world\nalpha|beta\nparam:beta\nitem-2-tail\nababab\ntrue\nalive\n"
 }

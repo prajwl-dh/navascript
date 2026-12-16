@@ -108,6 +108,7 @@ pub(super) fn is_gc_pointer(ty: &IrType) -> bool {
             | IrType::Object(_)
             | IrType::Function { .. }
             | IrType::Dynamic
+            | IrType::Undefined
     )
 }
 
@@ -123,6 +124,7 @@ pub(super) fn type_descriptor(ty: &IrType) -> Option<String> {
         IrType::Boolean => Some("b".to_owned()),
         IrType::String => Some("s".to_owned()),
         IrType::Function { .. } => Some("f".to_owned()),
+        IrType::Undefined => Some("u".to_owned()),
         IrType::Dynamic => Some("?".to_owned()),
         IrType::Array(element) => Some(format!("a{}", type_descriptor(element)?)),
         IrType::Object(fields) => {
@@ -142,7 +144,7 @@ pub(super) fn llvm_type(ty: &IrType) -> Result<String, String> {
         IrType::BigInt => Ok("i64".to_owned()),
         IrType::Boolean => Ok("i1".to_owned()),
         IrType::Void => Ok("void".to_owned()),
-        IrType::Dynamic => Ok("ptr".to_owned()),
+        IrType::Dynamic | IrType::Undefined => Ok("ptr".to_owned()),
         IrType::String | IrType::Array(_) | IrType::Object(_) | IrType::Function { .. } => {
             Ok("ptr".to_owned())
         }
@@ -185,7 +187,7 @@ pub(super) fn llvm_value(value: &Value) -> String {
         Value::Bool(value) => value.to_string(),
         Value::String(id) => format!("@g{id}"),
         Value::Function { name, .. } => format!("@{}", super::module::function_symbol(name)),
-        Value::Null => "null".to_owned(),
+        Value::Null | Value::Undefined => "null".to_owned(),
     }
 }
 
@@ -195,6 +197,7 @@ pub(super) fn value_type(value: &Value, types: &HashMap<ValueId, IrType>) -> IrT
         Value::BigInt(_) => IrType::BigInt,
         Value::Bool(_) => IrType::Boolean,
         Value::String(_) | Value::Null => IrType::String,
+        Value::Undefined => IrType::Undefined,
         Value::Function { ty, .. } => (**ty).clone(),
         Value::Local(index) | Value::Param(index) => {
             types.get(index).cloned().unwrap_or(IrType::Opaque)

@@ -1,0 +1,9 @@
+// Async arrow functions: expression and block bodies, annotated and inferred.
+let compute = async (): Promise<number> => 1;
+console.log(await compute());
+let double = async (n: number): number => n * 2;
+console.log(await double(21));
+let get = async (n: number) => {
+    return n + 1;
+};
+console.log(await get(41));

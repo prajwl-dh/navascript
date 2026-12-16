@@ -81,6 +81,15 @@ pub enum TokenKind {
     Pipe,
     Unknown,
     Eof,
+    // Append-only: discriminants are mirrored by the self-hosted lexer
+    // (`selfhost/lexer.ns`), so existing numbers must never shift.
+    Switch,
+    Case,
+    Default,
+    TemplateHead,
+    TemplateMiddle,
+    TemplateTail,
+    TemplateNoSubstitution,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -154,6 +163,9 @@ pub(super) fn keyword(word: &str) -> TokenKind {
         "finally" => TokenKind::Finally,
         "async" => TokenKind::Async,
         "await" => TokenKind::Await,
+        "switch" => TokenKind::Switch,
+        "case" => TokenKind::Case,
+        "default" => TokenKind::Default,
         _ => TokenKind::Ident,
     }
 }

@@ -32,6 +32,60 @@ fn accepts_inferred_and_annotated_variables() {
 }
 
 #[test]
+fn accepts_null_undefined_and_nullable_optional_chaining() {
+    let (output, _) = check_source(
+        "let x = null; let u: undefined = undefined; \
+         let s: string | null = null; console.log(s?.length); \
+         console.log(undefined);",
+    );
+    assert!(!output.diagnostics.has_errors(), "{:?}", messages(&output));
+}
+
+#[test]
+fn rejects_non_optional_access_on_nullable_receiver() {
+    let (output, _) = check_source("let s: string | null = null; console.log(s.length);");
+    assert!(
+        messages(&output)
+            .iter()
+            .any(|message| message.contains("property access requires an object")),
+        "{:?}",
+        messages(&output)
+    );
+}
+
+#[test]
+fn accepts_overloads_and_rejects_non_matches() {
+    let (output, _) = check_source(
+        "function f(v: string): string; function f(v: any): string { return \"x\"; } \
+         let a: string = f(\"hi\");",
+    );
+    assert!(!output.diagnostics.has_errors(), "{:?}", messages(&output));
+
+    let (output, _) = check_source(
+        "function f(v: string): string; function f(v: any): string { return \"x\"; } \
+         console.log(f(true));",
+    );
+    assert!(
+        messages(&output)
+            .iter()
+            .any(|message| message.contains("no overload of 'f' matches")),
+        "{:?}",
+        messages(&output)
+    );
+
+    let (output, _) = check_source(
+        "function f(v: string): string; function f(v: number): string { return \"x\"; }",
+    );
+    assert!(
+        messages(&output)
+            .iter()
+            .any(|message| message.contains("cannot accept parameter of type 'string'")),
+        "{:?}",
+        messages(&output)
+    );
+}
+
+#[test]
 fn rejects_incompatible_assignment() {
     let (output, _) = check_source("let n: number = \"oops\";");
     assert!(

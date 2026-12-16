@@ -18,7 +18,8 @@
 // 54 MinusMinus, 55 PlusEq, 56 MinusEq, 57 StarEq, 58 SlashEq,
 // 59 PercentEq, 60 Question, 61 Eq, 62 Arrow, 63 EqEq, 64 StrictEq,
 // 65 Bang, 66 BangEq, 67 StrictNotEq, 68 Lt, 69 Le, 70 Gt, 71 Ge,
-// 72 AndAnd, 73 OrOr, 74 Amp, 75 Pipe, 76 Unknown, 77 Eof.
+// 72 AndAnd, 73 OrOr, 74 Amp, 75 Pipe, 76 Unknown, 77 Eof,
+// 78 Switch, 79 Case, 80 Default (append-only; existing numbers are stable).
 
 export class Lexed {
     kinds: number[];
@@ -162,6 +163,9 @@ function keyword(word: string): number {
     if (word == "finally") { return 33; }
     if (word == "async") { return 34; }
     if (word == "await") { return 35; }
+    if (word == "switch") { return 78; }
+    if (word == "case") { return 79; }
+    if (word == "default") { return 80; }
     return 0;
 }
 
@@ -175,6 +179,8 @@ class Scanner {
     error_starts: number[];
     error_ends: number[];
     error_messages: string[];
+    inTemplate: boolean;
+    templateBraces: number[];
 
     constructor(source: string) {
         this.source = source;
@@ -186,6 +192,8 @@ class Scanner {
         this.error_starts = [];
         this.error_ends = [];
         this.error_messages = [];
+        this.inTemplate = false;
+        this.templateBraces = [];
     }
 
     at(index: number): number {
@@ -237,6 +245,10 @@ class Scanner {
 
     run(): void {
         while (this.pos < this.source.length) {
+            if (this.inTemplate) {
+                this.scan_template_part();
+                continue;
+            }
             let code: number = this.peek();
             if (is_whitespace(code)) {
                 this.advance_char();
@@ -260,6 +272,10 @@ class Scanner {
             }
             if (code == 34 || code == 39) {
                 this.lex_string();
+                continue;
+            }
+            if (code == 96) {
+                this.inTemplate = true;
                 continue;
             }
             this.lex_operator_or_unknown();
@@ -500,6 +516,61 @@ class Scanner {
         }
     }
 
+    pop_number(xs: number[]): number[] {
+        let out: number[] = [];
+        for (let i = 0; i + 1 < xs.length; i = i + 1) {
+            out = array_push_number(out, xs[i]);
+        }
+        return out;
+    }
+
+    scan_template_part(): void {
+        let start: number = this.pos;
+        let resumed: boolean = this.starts_with("}");
+        this.advance_char();
+        while (true) {
+            if (this.pos >= this.source.length) {
+                if (resumed) {
+                    this.push(83, start);
+                } else {
+                    this.push(84, start);
+                }
+                this.inTemplate = false;
+                this.error(start, this.pos, "unterminated template literal");
+                return;
+            }
+            let code: number = this.peek();
+            if (code == 96) {
+                this.advance_char();
+                if (resumed) {
+                    this.push(83, start);
+                } else {
+                    this.push(84, start);
+                }
+                this.inTemplate = false;
+                return;
+            }
+            if (code == 36 && this.starts_with("${")) {
+                this.pos = this.pos + 2;
+                if (resumed) {
+                    this.push(82, start);
+                } else {
+                    this.push(81, start);
+                }
+                this.templateBraces = array_push_number(this.templateBraces, 0);
+                this.inTemplate = false;
+                return;
+            }
+            if (code == 92) {
+                let escape_start: number = this.pos;
+                this.advance_char();
+                this.consume_escape(escape_start);
+                continue;
+            }
+            this.advance_char();
+        }
+    }
+
     lex_operator_or_unknown(): void {
         let start: number = this.pos;
         let first: number = this.peek();
@@ -507,6 +578,34 @@ class Scanner {
             this.advance_char();
             this.push(76, start);
             this.error(start, this.pos, "unexpected character");
+            return;
+        }
+        if (first == 123) {
+            if (this.templateBraces.length > 0) {
+                let top: number = this.templateBraces.length - 1;
+                this.templateBraces[top] = this.templateBraces[top] + 1;
+            }
+            this.advance_char();
+            this.push(38, start);
+            return;
+        }
+        if (first == 125) {
+            let closes_template: boolean = false;
+            if (this.templateBraces.length > 0) {
+                let top: number = this.templateBraces.length - 1;
+                if (this.templateBraces[top] == 0) {
+                    closes_template = true;
+                } else {
+                    this.templateBraces[top] = this.templateBraces[top] - 1;
+                }
+            }
+            if (closes_template) {
+                this.templateBraces = this.pop_number(this.templateBraces);
+                this.inTemplate = true;
+                return;
+            }
+            this.advance_char();
+            this.push(39, start);
             return;
         }
         let second: number = this.at_offset(1);

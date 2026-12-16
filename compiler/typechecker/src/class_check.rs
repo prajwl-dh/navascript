@@ -57,7 +57,7 @@ impl Checker<'_> {
         ))
     }
 
-    fn insert_self(&mut self, class: &str, instance: &Type, span: Span) {
+    pub(super) fn insert_self(&mut self, class: &str, instance: &Type, span: Span) {
         self.symbols.insert(Symbol {
             name: "this".to_owned(),
             kind: SymbolKind::Parameter,

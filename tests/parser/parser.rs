@@ -54,8 +54,11 @@ fn parses_function_with_parameters_and_return_type() {
         &decl.return_ty.as_ref().unwrap().expr,
         TypeExpr::Named(name) if name == "number"
     ));
-    assert_eq!(decl.body.statements.len(), 1);
-    assert!(matches!(decl.body.statements[0].kind, StmtKind::Return(_)));
+    assert_eq!(decl.body.as_ref().unwrap().statements.len(), 1);
+    assert!(matches!(
+        decl.body.as_ref().unwrap().statements[0].kind,
+        StmtKind::Return(_)
+    ));
 }
 
 #[test]
@@ -97,7 +100,7 @@ fn parses_if_else_chain() {
     let ItemKind::Function(decl) = &output.program.items[0].kind else {
         panic!("expected a function");
     };
-    let StmtKind::If(if_stmt) = &decl.body.statements[0].kind else {
+    let StmtKind::If(if_stmt) = &decl.body.as_ref().unwrap().statements[0].kind else {
         panic!("expected an if statement");
     };
     let Some(ElseBranch::If(second)) = &if_stmt.else_branch else {
@@ -163,7 +166,7 @@ fn parses_unbraced_if_and_else_bodies() {
     let ItemKind::Function(decl) = &output.program.items[0].kind else {
         panic!("expected a function");
     };
-    let StmtKind::If(if_stmt) = &decl.body.statements[0].kind else {
+    let StmtKind::If(if_stmt) = &decl.body.as_ref().unwrap().statements[0].kind else {
         panic!("expected an if statement");
     };
     assert_eq!(if_stmt.then_branch.statements.len(), 1);
@@ -279,9 +282,15 @@ fn parses_while_and_do_while() {
     let ItemKind::Function(decl) = &output.program.items[0].kind else {
         panic!("expected a function");
     };
-    assert_eq!(decl.body.statements.len(), 2);
-    assert!(matches!(decl.body.statements[0].kind, StmtKind::While(_)));
-    assert!(matches!(decl.body.statements[1].kind, StmtKind::DoWhile(_)));
+    assert_eq!(decl.body.as_ref().unwrap().statements.len(), 2);
+    assert!(matches!(
+        decl.body.as_ref().unwrap().statements[0].kind,
+        StmtKind::While(_)
+    ));
+    assert!(matches!(
+        decl.body.as_ref().unwrap().statements[1].kind,
+        StmtKind::DoWhile(_)
+    ));
 }
 
 #[test]
@@ -316,7 +325,7 @@ fn parses_break_and_continue() {
     let ItemKind::Function(decl) = &output.program.items[0].kind else {
         panic!("expected a function");
     };
-    let StmtKind::While(while_stmt) = &decl.body.statements[0].kind else {
+    let StmtKind::While(while_stmt) = &decl.body.as_ref().unwrap().statements[0].kind else {
         panic!("expected a while loop");
     };
     assert!(matches!(
@@ -357,7 +366,9 @@ fn parses_async_functions_and_await_expressions() {
         panic!("expected a function");
     };
     assert!(f.is_async);
-    let navascript_ast::StmtKind::Return(Some(value)) = &f.body.statements[0].kind else {
+    let navascript_ast::StmtKind::Return(Some(value)) =
+        &f.body.as_ref().unwrap().statements[0].kind
+    else {
         panic!("expected a return");
     };
     assert!(matches!(value.kind, navascript_ast::ExprKind::Await(_)));
@@ -378,8 +389,9 @@ fn parses_try_catch_finally_and_throw() {
         try_stmt.body.statements[0].kind,
         navascript_ast::StmtKind::Throw(_)
     ));
-    assert_eq!(try_stmt.catch_param.name.name, "e");
-    assert!(try_stmt.catch_param.ty.is_some());
+    let catch_param = try_stmt.catch_param.as_ref().expect("catch binding");
+    assert_eq!(catch_param.name.name, "e");
+    assert!(catch_param.ty.is_some());
     assert!(try_stmt.finally_body.is_some());
 }
 

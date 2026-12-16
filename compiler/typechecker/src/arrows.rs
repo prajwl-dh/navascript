@@ -12,12 +12,13 @@ impl Checker<'_> {
         params: &[Param],
         return_ty: &Option<TypeAnnotation>,
         body: &ArrowBody,
+        is_async: bool,
     ) -> Type {
         self.symbols.enter_scope();
         // An arrow is a separate function: a `throw` inside it cannot use a
         // handler from the enclosing function (ADR-0028).
         let outer_exceptions = self.suspend_exception_context();
-        let outer_async = self.current_function_async.replace(false);
+        let outer_async = self.current_function_async.replace(is_async);
         let mut param_types = Vec::new();
         for param in params {
             let Some(annotation) = &param.ty else {
@@ -48,10 +49,34 @@ impl Checker<'_> {
         self.restore_exception_context(outer_exceptions);
         self.current_function_async = outer_async;
         self.symbols.leave_scope();
-        let ret = return_ty
+        let declared = return_ty
             .as_ref()
-            .map(|annotation| self.resolve(&annotation.expr, &Subst::new(), annotation.span))
-            .unwrap_or(inferred);
+            .map(|annotation| self.resolve(&annotation.expr, &Subst::new(), annotation.span));
+        let ret = match (is_async, declared) {
+            (false, Some(declared)) => declared,
+            (false, None) => inferred,
+            (true, Some(declared)) => {
+                // The body yields the awaited type; verify it against the
+                // annotation's inner type before wrapping in Promise.
+                let inner = super::types::awaited_return_type(&declared, true);
+                if !super::types::is_assignable(&inner, &inferred, &self.aliases) {
+                    let span = match body {
+                        ArrowBody::Expr(expr) => expr.span,
+                        ArrowBody::Block(block) => block.span,
+                    };
+                    self.error(
+                        format!(
+                            "cannot assign '{}' to '{}'",
+                            inferred.display(),
+                            inner.display()
+                        ),
+                        span,
+                    );
+                }
+                super::types::async_return_type(declared, true)
+            }
+            (true, None) => Type::Promise(Box::new(inferred)),
+        };
         Type::Function {
             params: param_types,
             ret: Box::new(ret),

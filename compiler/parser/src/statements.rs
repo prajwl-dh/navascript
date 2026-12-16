@@ -2,7 +2,7 @@
 
 use navascript_ast::{
     Block, ElseBranch, ExprKind, ForOfStmt, ForStmt, Ident, IfStmt, Param, Span, Stmt, StmtKind,
-    TryStmt, VariableDecl, WhileStmt,
+    SwitchCase, SwitchStmt, TryStmt, VariableDecl, WhileStmt,
 };
 use navascript_lexer::TokenKind;
 
@@ -81,6 +81,7 @@ impl<'a> Parser<'a> {
                 StmtKind::Throw(value)
             }
             TokenKind::Try => StmtKind::Try(self.parse_try()?),
+            TokenKind::Switch => StmtKind::Switch(self.parse_switch()?),
             TokenKind::LBrace => StmtKind::Block(self.parse_block()?),
             TokenKind::Let | TokenKind::Const | TokenKind::Var => {
                 StmtKind::Variable(self.parse_variable_decl()?)
@@ -246,10 +247,65 @@ impl<'a> Parser<'a> {
         }))
     }
 
-    /// Parse `try { ... } catch (e: T) { ... } [finally { ... }]`. The catch
-    /// binding needs an annotation, like arrow parameters, so lowering has a
-    /// concrete slot type for the thrown value.
+    /// Parse `switch (disc) { case v: stmts... default: stmts... }`. Case
+    /// bodies run until the next clause header; fallthrough is a lowering
+    /// concern, so the AST keeps clauses in source order.
+    pub(super) fn parse_switch(&mut self) -> Option<SwitchStmt> {
+        self.bump(); // `switch`
+        self.expect(TokenKind::LParen, "expected '(' after 'switch'")?;
+        let discriminant = self.parse_expr(0)?;
+        self.expect(TokenKind::RParen, "expected ')' after switch discriminant")?;
+        self.expect(TokenKind::LBrace, "expected '{' after switch discriminant")?;
+        let mut cases = Vec::new();
+        let mut seen_default = false;
+        while self.kind() != TokenKind::RBrace && self.kind() != TokenKind::Eof {
+            let test = if self.eat(TokenKind::Case) {
+                let test = self.parse_expr(0)?;
+                self.expect(TokenKind::Colon, "expected ':' after case expression")?;
+                Some(test)
+            } else if self.eat(TokenKind::Default) {
+                if seen_default {
+                    self.error("multiple default clauses in switch", self.current_span());
+                }
+                seen_default = true;
+                self.expect(TokenKind::Colon, "expected ':' after 'default'")?;
+                None
+            } else {
+                self.error(
+                    "expected 'case' or 'default' in switch",
+                    self.current_span(),
+                );
+                return None;
+            };
+            let mut body = Vec::new();
+            while !matches!(
+                self.kind(),
+                TokenKind::Case | TokenKind::Default | TokenKind::RBrace | TokenKind::Eof
+            ) {
+                // parse_stmt guarantees progress through parse_until-style
+                // recovery only via parse_block; guard against stalls here.
+                let before = self.pos;
+                if let Some(stmt) = self.parse_stmt() {
+                    body.push(stmt);
+                }
+                if self.pos == before {
+                    self.bump();
+                }
+            }
+            cases.push(SwitchCase { test, body });
+        }
+        self.expect(TokenKind::RBrace, "expected '}' after switch body")?;
+        Some(SwitchStmt {
+            discriminant,
+            cases,
+        })
+    }
+
+    /// Parse `try { ... } catch [(e [: T])] { ... } [finally { ... }]`. The
+    /// binding and its annotation are both optional (JavaScript forms); the
+    /// checker infers an unannotated binding's type from thrown values.
     pub(super) fn parse_try(&mut self) -> Option<TryStmt> {
+        let start = self.current().start as usize;
         self.bump(); // `try`
         let body = self.parse_block()?;
         if !self.eat(TokenKind::Catch) {
@@ -259,24 +315,24 @@ impl<'a> Parser<'a> {
             );
             return None;
         }
-        self.expect(TokenKind::LParen, "expected '(' after 'catch'")?;
-        let start = self.current().start as usize;
-        let name = self.parse_ident("expected a catch binding name")?;
-        let ty = if self.eat(TokenKind::Colon) {
-            Some(self.parse_type_annotation()?)
+        let catch_param = if self.kind() == TokenKind::LBrace {
+            None // `catch { ... }` — no binding at all
         } else {
-            self.error(
-                "catch bindings require a type annotation",
-                Span::new(self.file, start, self.previous_end(start)),
-            );
-            None
-        };
-        self.expect(TokenKind::RParen, "expected ')' after catch binding")?;
-        let end = self.previous_end(start);
-        let catch_param = Param {
-            name,
-            ty,
-            span: Span::new(self.file, start, end),
+            self.expect(TokenKind::LParen, "expected '(' after 'catch'")?;
+            let param_start = self.current().start as usize;
+            let name = self.parse_ident("expected a catch binding name")?;
+            let ty = if self.eat(TokenKind::Colon) {
+                Some(self.parse_type_annotation()?)
+            } else {
+                None
+            };
+            self.expect(TokenKind::RParen, "expected ')' after catch binding")?;
+            let end = self.previous_end(param_start);
+            Some(Param {
+                name,
+                ty,
+                span: Span::new(self.file, param_start, end),
+            })
         };
         let catch_body = self.parse_block()?;
         let finally_body = if self.eat(TokenKind::Finally) {
@@ -284,11 +340,13 @@ impl<'a> Parser<'a> {
         } else {
             None
         };
+        let end = self.previous_end(start);
         Some(TryStmt {
             body,
             catch_param,
             catch_body,
             finally_body,
+            span: Span::new(self.file, start, end),
         })
     }
 }

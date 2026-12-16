@@ -300,8 +300,8 @@ deferred by ADR-0015; they are not Phase 5 tasks.
   and there is no constraint syntax, generic inference across call boundaries
   beyond argument unification, or higher-kinded types. Classes use static
   method dispatch — there is no virtual dispatch, so a base-typed reference
-  calls the base implementation. Class field initialisers are not supported;
-  assign fields in a constructor.
+  calls the base implementation. Class field initialisers are supported
+  (ADR-0039): they run after `super(...)`, in declaration order.
   Nullable reference unions keep pointer representation; mixed-representation
   unions such as `number | string` now use tagged values (ADR-0034). Nullable
   primitives remain diagnosed, not silently miscompiled. Narrowing covers null tests in
@@ -336,8 +336,8 @@ deferred by ADR-0015; they are not Phase 5 tasks.
   the measured report lives in `docs/COMPATIBILITY_REPORT.md`.
 
 **Tests**
-- Reproducible corpus run with pass/fail/skip counts — 19 executed cases
-  (13 `match`, 6 `differ`), 13 declared skips, 0 failures; `tests/compatibility/`
+- Reproducible corpus run with pass/fail/skip counts — 26 executed cases
+  (22 `match`, 4 `differ`), 9 declared skips, 0 failures; `tests/compatibility/`
   holds 3 Rust and 8 Python harness tests.
 - Known-difference tests documenting intentional divergences — each pins the
   measured Node output and the expected NavaScript outcome.

@@ -39,6 +39,7 @@ impl FunctionBuilder {
         expr: &Expr,
         params: &[Param],
         body: &ArrowBody,
+        is_async: bool,
         lowerer: &mut Lowerer,
     ) -> Value {
         let fn_ty = match lowerer.expr_ty(expr) {
@@ -91,8 +92,18 @@ impl FunctionBuilder {
         }
         captures.sort_by(|a, b| a.name.cmp(&b.name));
         let name = lowerer.fresh_closure_name("__navascript_arrow_");
-        let function =
-            build_closure_function(&name, params, body, &fn_ty, &captures, expr.span, lowerer);
+        let function = build_closure_function(
+            &name,
+            &ArrowSpec {
+                params,
+                body,
+                is_async,
+            },
+            &fn_ty,
+            &captures,
+            expr.span,
+            lowerer,
+        );
         lowerer.module.functions.push(function);
         let code = Value::Function {
             name,
@@ -164,16 +175,27 @@ impl FunctionBuilder {
     }
 }
 
+/// The arrow being lowered: its parameters, body and async flag.
+struct ArrowSpec<'a> {
+    params: &'a [Param],
+    body: &'a ArrowBody,
+    is_async: bool,
+}
+
 /// Build the closure function for an arrow. The environment is parameter 0.
 fn build_closure_function(
     name: &str,
-    params: &[Param],
-    body: &ArrowBody,
+    spec: &ArrowSpec<'_>,
     fn_ty: &IrType,
     captures: &[CaptureSpec],
     span: Span,
     lowerer: &mut Lowerer,
 ) -> super::ir::IrFunction {
+    let ArrowSpec {
+        params,
+        body,
+        is_async,
+    } = spec;
     let ret = match fn_ty {
         IrType::Function { ret, .. } => (**ret).clone(),
         _ => IrType::Opaque,
@@ -189,6 +211,16 @@ fn build_closure_function(
         });
     }
     let mut builder = FunctionBuilder::new(name.to_owned(), ir_params, ret.clone());
+    if *is_async {
+        if let IrType::Object(fields) = &ret {
+            if let Some((_, inner)) = fields
+                .iter()
+                .find(|(field_name, _)| field_name.as_str() == super::promises::VALUE_FIELD)
+            {
+                builder.async_return = Some(inner.clone());
+            }
+        }
+    }
     builder.set_captured_names(captures_in_body(body));
     for (index, param) in params.iter().enumerate() {
         let ty = fn_param_ty(fn_ty, index, param);
@@ -213,8 +245,21 @@ fn build_closure_function(
         ArrowBody::Block(block) => builder.lower_block(block, lowerer, builder.function.entry),
         ArrowBody::Expr(expr) => {
             let value = builder.lower_expr(expr, lowerer);
+            // Async arrows wrap the expression value in a promise, exactly
+            // like `return` statements in named async functions.
+            let value = match builder.async_return.clone() {
+                Some(inner) => builder.wrap_in_promise(value, inner),
+                None => value,
+            };
             let entry = builder.function.entry;
-            builder.set_terminator(entry, Terminator::Return(Some(value)));
+            // A void arrow (`(n) => console.log(n)`) evaluates its body for
+            // side effects but returns nothing.
+            let returned = if ret == IrType::Void {
+                None
+            } else {
+                Some(value)
+            };
+            builder.set_terminator(entry, Terminator::Return(returned));
             None
         }
     };

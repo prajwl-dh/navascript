@@ -65,6 +65,25 @@ pub(super) fn emit_instruction(
                         require_type(&rhs_ty, IrType::Boolean, "comparison")?;
                         let name = if *op == BinaryOp::Eq { "eq" } else { "ne" };
                         format!("icmp {name} i1 {lhs}, {rhs}")
+                    } else if matches!(
+                        lhs_ty,
+                        IrType::String
+                            | IrType::Array(_)
+                            | IrType::Object(_)
+                            | IrType::Function { .. }
+                            | IrType::Undefined
+                    ) && matches!(
+                        rhs_ty,
+                        IrType::String
+                            | IrType::Array(_)
+                            | IrType::Object(_)
+                            | IrType::Function { .. }
+                            | IrType::Undefined
+                    ) {
+                        // Reference identity (`===` on objects/arrays, and
+                        // switch tests): pointer comparison.
+                        let name = if *op == BinaryOp::Eq { "eq" } else { "ne" };
+                        format!("icmp {name} ptr {lhs}, {rhs}")
                     } else {
                         require_type(&lhs_ty, IrType::Number, "comparison")?;
                         require_type(&rhs_ty, IrType::Number, "comparison")?;
@@ -181,6 +200,8 @@ pub(super) fn emit_instruction(
                     IrType::Array(_) | IrType::Object(_) | IrType::Function { .. } => {
                         format!("icmp ne ptr {}, null", llvm_value(value))
                     }
+                    // `undefined` is falsy, like `null`.
+                    IrType::Undefined => "copy i1 false".to_owned(),
                     _ => {
                         return Err(CodegenError {
                             message: format!(
@@ -213,6 +234,7 @@ pub(super) fn emit_instruction(
                             | IrType::Object(_)
                             | IrType::Function { .. }
                             | IrType::Dynamic
+                            | IrType::Undefined
                     ) {
                         let descriptor = type_descriptor(ty).ok_or_else(|| CodegenError {
                             message: format!("cannot describe '{}' for console.log", ty.display()),
@@ -277,10 +299,20 @@ pub(super) fn emit_instruction(
                 (name.to_owned(), "void".to_owned())
             } else {
                 let symbol = match callee.as_str() {
+                    "Math.abs" => "llvm.fabs.f64".to_owned(),
+                    "Math.floor" => "llvm.floor.f64".to_owned(),
+                    "Math.ceil" => "llvm.ceil.f64".to_owned(),
+                    "Math.sqrt" => "llvm.sqrt.f64".to_owned(),
+                    "Math.pow" => "llvm.pow.f64".to_owned(),
+                    "Math.round" => "navascript_math_round".to_owned(),
+                    "math_max" => "navascript_math_max".to_owned(),
+                    "math_min" => "navascript_math_min".to_owned(),
                     "to_any_number" => "navascript_box_number".to_owned(),
                     "to_any_bigint" => "navascript_box_bigint".to_owned(),
                     "to_any_bool" => "navascript_box_bool".to_owned(),
                     "to_any_string" => "navascript_box_string".to_owned(),
+                    "to_any_ref" => "navascript_box_ref".to_owned(),
+                    "to_any_undefined" => "navascript_box_undefined".to_owned(),
                     "to_any_null" => "navascript_box_null".to_owned(),
                     _ => function_symbol(callee),
                 };
@@ -289,16 +321,16 @@ pub(super) fn emit_instruction(
                     llvm_type(result_ty).map_err(|message| CodegenError { message })?,
                 )
             };
-            // `as_bool` follows the C i32 ABI but the checker expects an i1;
-            // truncate the returned word at the boundary.
-            let call_ret = if name == "navascript_as_bool" {
-                "i32"
-            } else {
-                &ret
-            };
+            // `as_bool` and `dynamic_equals` follow the C i32 ABI but the
+            // checker expects an i1; truncate the returned word at the boundary.
+            let truncates = matches!(
+                name.as_str(),
+                "navascript_as_bool" | "navascript_dynamic_equals"
+            );
+            let call_ret = if truncates { "i32" } else { &ret };
             match result {
                 Some(result) => {
-                    if name == "navascript_as_bool" {
+                    if truncates {
                         let _ = writeln!(out, "  %raw{result} = call i32 @{name}({args})");
                         let _ = writeln!(out, "  %v{result} = trunc i32 %raw{result} to i1");
                     } else {

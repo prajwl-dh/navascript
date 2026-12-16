@@ -22,6 +22,7 @@ impl Checker<'_> {
                     "boolean" => Type::Boolean,
                     "void" => Type::Void,
                     "null" => Type::Null,
+                    "undefined" => Type::Undefined,
                     "any" => Type::Any,
                     other => {
                         if let Some(ty) = self.aliases.get(other) {
@@ -129,6 +130,35 @@ impl Checker<'_> {
         type_args: &[TypeExpr],
         span: Span,
     ) -> Type {
+        // Overloaded functions resolve against their declared signatures in
+        // source order; the implementation signature is not callable
+        // directly (as in TypeScript).
+        if let Some(name) = callee_name {
+            if let Some(signatures) = self.overloads.get(name).cloned() {
+                if !type_args.is_empty() {
+                    self.error(
+                        "overloaded functions do not accept explicit type arguments".to_owned(),
+                        span,
+                    );
+                }
+                let actuals: Vec<Type> = args.iter().map(|arg| self.infer_expr(arg)).collect();
+                for (signature, _) in &signatures {
+                    if let Type::Function { params, ret } = signature {
+                        if params.len() == actuals.len()
+                            && params.iter().zip(&actuals).all(|(expected, actual)| {
+                                is_assignable(expected, actual, &self.aliases)
+                            })
+                        {
+                            self.call_instantiations.insert(span, Vec::new());
+                            return (**ret).clone();
+                        }
+                    }
+                }
+                self.error(format!("no overload of '{name}' matches this call"), span);
+                self.call_instantiations.insert(span, Vec::new());
+                return Type::Error;
+            }
+        }
         let resolved = resolve_named_type(callee_ty, &self.aliases);
         let Type::Function { params, ret } = resolved else {
             self.error(

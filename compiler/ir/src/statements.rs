@@ -1,6 +1,6 @@
 //! Statement and control-flow lowering into basic blocks.
 
-use navascript_ast::{Block, Expr, ExprKind, Stmt, StmtKind};
+use navascript_ast::{Block, Expr, ExprKind, Stmt, StmtKind, SwitchStmt};
 
 use super::builder::FunctionBuilder;
 use super::ir::{BlockId, Instruction, IrType, Terminator, Value};
@@ -63,11 +63,165 @@ impl FunctionBuilder {
             StmtKind::Break | StmtKind::Continue => {
                 self.lower_break_or_continue(statement, lowerer, current)
             }
+            StmtKind::Switch(stmt) => self.lower_switch(stmt, lowerer, current),
             StmtKind::Throw(expr) => self.lower_throw(expr, statement.span, lowerer),
             StmtKind::Try(try_stmt) => self.lower_try(try_stmt, lowerer, current),
             StmtKind::Block(block) => self.lower_block(block, lowerer, current),
             StmtKind::Empty => Some(current),
         }
+    }
+
+    /// Lower a `switch`: evaluate the discriminant once, dispatch through a
+    /// chain of strict-equality checks (case expressions evaluate in source
+    /// order until one matches), then run clause bodies with fallthrough in
+    /// one shared scope. `break` targets the switch end via the loop stack.
+    pub(super) fn lower_switch(
+        &mut self,
+        stmt: &SwitchStmt,
+        lowerer: &mut Lowerer,
+        current: BlockId,
+    ) -> Option<BlockId> {
+        let disc_ty = lowerer.expr_ty(&stmt.discriminant);
+        let disc = self.lower_expr(&stmt.discriminant, lowerer);
+        let entry = self.current.unwrap_or(current);
+        let end = self.new_block("switch.end");
+        let case_blocks: Vec<BlockId> = stmt
+            .cases
+            .iter()
+            .map(|_| self.new_block("switch.case"))
+            .collect();
+        let fallback = stmt
+            .cases
+            .iter()
+            .position(|case| case.test.is_none())
+            .map(|index| case_blocks[index])
+            .unwrap_or(end);
+
+        self.enter_scope();
+        let mut check_from = entry;
+        for (index, case) in stmt.cases.iter().enumerate() {
+            let Some(test) = &case.test else { continue };
+            self.current = Some(check_from);
+            let test_ty = lowerer.expr_ty(test);
+            let test_value = self.lower_expr(test, lowerer);
+            let cmp_block = self.current.unwrap_or(check_from);
+            let cond = self.emit_switch_equal(disc.clone(), &disc_ty, test_value, &test_ty);
+            let next_check = self.new_block("switch.check");
+            self.set_terminator(
+                cmp_block,
+                Terminator::CondBr {
+                    cond,
+                    then_block: case_blocks[index],
+                    else_block: next_check,
+                },
+            );
+            check_from = next_check;
+        }
+        self.set_terminator(check_from, Terminator::Br(fallback));
+
+        let continue_target = self
+            .loops
+            .last()
+            .map(|ctx| ctx.continue_target)
+            .unwrap_or(end);
+        self.loops.push(super::builder::LoopContext {
+            break_target: end,
+            continue_target,
+            has_jump: false,
+        });
+        let mut all_terminate = stmt.cases.iter().any(|case| case.test.is_none());
+        for (index, case) in stmt.cases.iter().enumerate() {
+            self.current = Some(case_blocks[index]);
+            let mut case_current = Some(case_blocks[index]);
+            for statement in &case.body {
+                let Some(block_id) = case_current else { break };
+                case_current = self.lower_stmt(statement, lowerer, block_id);
+            }
+            if case_current.is_some() {
+                all_terminate = false;
+            }
+            let next = if index + 1 < case_blocks.len() {
+                case_blocks[index + 1]
+            } else {
+                end
+            };
+            if let Some(end_block) = case_current {
+                self.set_terminator(end_block, Terminator::Br(next));
+            }
+        }
+        let ctx = self.loops.pop().expect("switch context pushed above");
+        self.leave_scope();
+        if all_terminate && !ctx.has_jump {
+            // Exhaustive switch (has default, every clause returns/throws,
+            // no break): control never reaches the end block, so the
+            // enclosing function terminates here too.
+            self.function.remove_block(end);
+            return None;
+        }
+        self.current = Some(end);
+        Some(end)
+    }
+
+    /// Strict equality for one switch test, emitting into the current block.
+    /// Returns the boolean condition value.
+    fn emit_switch_equal(
+        &mut self,
+        disc: Value,
+        disc_ty: &IrType,
+        test: Value,
+        test_ty: &IrType,
+    ) -> Value {
+        let result = self.fresh_value();
+        let disc_literal = matches!(disc, Value::Null | Value::Undefined);
+        let test_literal = matches!(test, Value::Null | Value::Undefined);
+        if test_literal && !disc_literal {
+            self.emit(Instruction::IsNull {
+                result,
+                value: disc,
+            });
+            return Value::Local(result);
+        }
+        if disc_literal && !test_literal {
+            self.emit(Instruction::IsNull {
+                result,
+                value: test,
+            });
+            return Value::Local(result);
+        }
+        if disc_literal && test_literal {
+            let equal = matches!(disc, Value::Null) == matches!(test, Value::Null);
+            self.emit(Instruction::Binary {
+                result,
+                op: super::ir::BinaryOp::Eq,
+                lhs: Value::Bool(equal),
+                rhs: Value::Bool(true),
+            });
+            return Value::Local(result);
+        }
+        if *disc_ty == IrType::Dynamic || *test_ty == IrType::Dynamic {
+            self.emit_dynamic_equal(result, disc, disc_ty, test, test_ty);
+        } else if *disc_ty == IrType::String && *test_ty == IrType::String {
+            self.emit(Instruction::StringEquals {
+                result,
+                left: disc,
+                right: test,
+            });
+        } else if *disc_ty == IrType::BigInt && *test_ty == IrType::BigInt {
+            self.emit(Instruction::BigIntBinary {
+                result,
+                op: super::ir::BinaryOp::Eq,
+                lhs: disc,
+                rhs: test,
+            });
+        } else {
+            self.emit(Instruction::Binary {
+                result,
+                op: super::ir::BinaryOp::Eq,
+                lhs: disc,
+                rhs: test,
+            });
+        }
+        Value::Local(result)
     }
 
     pub(super) fn lower_variable(

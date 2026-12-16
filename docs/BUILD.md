@@ -167,7 +167,7 @@ compiler/
 
 runtime/
   navascript_runtime.h/.c         ABI header and process entry point
-  memory/ bigint/ strings/ arrays/ objects/ io/ unicode/ stack/ console/   one source per concern
+  memory/ bigint/ strings/ arrays/ objects/ io/ unicode/ stack/ math/ console/   one source per concern
 ```
 
 The front end (lexer → AST → type checker → IR) must not depend on LLVM. Only
@@ -205,8 +205,9 @@ code 1.
   process. Closures and function values are supported: captured bindings are
   shared cells and calls through a value use an indirect-call ABI (ADR-0027).
 - Async/await is synchronous (ADR-0029): promises wrap a value in an object
-  slot and `await` reads it without suspending. There is no event loop or
-  promise combinators; `await` in a non-async function is diagnosed.
+  slot and `await` reads it without suspending. `Promise.resolve`, `.then`
+  and `.catch` run synchronously (ADR-0039); there is no event loop or
+  `Promise.all`; `await` in a non-async function is diagnosed.
 - Loops support `while`, `do-while`, `for` and `for-of` over arrays/strings,
   with `break`/`continue` for the innermost loop; general iterables are not
   implemented.

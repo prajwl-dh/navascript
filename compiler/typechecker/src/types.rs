@@ -28,6 +28,7 @@ fn resolve(expr: &TypeExpr, aliases: &AliasTable, depth: u8) -> Type {
             "boolean" => Type::Boolean,
             "void" => Type::Void,
             "null" => Type::Null,
+            "undefined" => Type::Undefined,
             "any" => Type::Any,
             other => aliases
                 .get(other)

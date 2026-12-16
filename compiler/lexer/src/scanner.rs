@@ -21,6 +21,10 @@ struct Scanner<'a> {
     pos: usize,
     tokens: Vec<Token>,
     errors: Vec<LexError>,
+    /// Template literal state: inside literal text, plus the brace depth of
+    /// each enclosing `${ … }` interpolation (innermost last).
+    in_template: bool,
+    template_braces: Vec<usize>,
 }
 
 impl<'a> Scanner<'a> {
@@ -30,11 +34,17 @@ impl<'a> Scanner<'a> {
             pos: 0,
             tokens: Vec::new(),
             errors: Vec::new(),
+            in_template: false,
+            template_braces: Vec::new(),
         }
     }
 
     fn run(mut self) -> Lexed {
         while self.pos < self.source.len() {
+            if self.in_template {
+                self.scan_template_part();
+                continue;
+            }
             let ch = self.peek().expect("position is inside the source");
             if ch.is_whitespace() {
                 self.advance_char();
@@ -58,6 +68,10 @@ impl<'a> Scanner<'a> {
             }
             if ch == '"' || ch == '\'' {
                 self.lex_string();
+                continue;
+            }
+            if ch == '`' {
+                self.in_template = true;
                 continue;
             }
             self.lex_operator_or_unknown();
@@ -136,9 +150,92 @@ impl<'a> Scanner<'a> {
         self.push(kind, start);
     }
 
+    /// Scan one literal chunk of a template literal, from the opening
+    /// backtick (or the `}` resuming after an interpolation) through the
+    /// closing backtick or the next `${`.
+    fn scan_template_part(&mut self) {
+        let start = self.pos;
+        let resumed = self.source[start..].starts_with('}');
+        self.advance_char(); // opening '`' or resuming '}'
+        loop {
+            match self.peek() {
+                None => {
+                    let kind = if resumed {
+                        TokenKind::TemplateTail
+                    } else {
+                        TokenKind::TemplateNoSubstitution
+                    };
+                    self.push(kind, start);
+                    self.in_template = false;
+                    self.errors.push(LexError {
+                        start: start as u32,
+                        end: self.pos as u32,
+                        message: "unterminated template literal".to_owned(),
+                    });
+                    return;
+                }
+                Some('`') => {
+                    self.advance_char();
+                    let kind = if resumed {
+                        TokenKind::TemplateTail
+                    } else {
+                        TokenKind::TemplateNoSubstitution
+                    };
+                    self.push(kind, start);
+                    self.in_template = false;
+                    return;
+                }
+                Some('$') if self.starts_with("${") => {
+                    self.pos += 2;
+                    let kind = if resumed {
+                        TokenKind::TemplateMiddle
+                    } else {
+                        TokenKind::TemplateHead
+                    };
+                    self.push(kind, start);
+                    self.template_braces.push(0);
+                    self.in_template = false;
+                    return;
+                }
+                Some('\\') => {
+                    let escape_start = self.pos;
+                    self.advance_char();
+                    self.consume_escape(escape_start);
+                }
+                Some(_) => {
+                    self.advance_char();
+                }
+            }
+        }
+    }
+
     /// Consume digits in `radix`, allowing `_` only between two digits.
     fn lex_operator_or_unknown(&mut self) {
         let start = self.pos;
+        // Interpolation braces adjust the template brace depth; the `}` that
+        // closes an interpolation resumes template scanning instead of
+        // emitting an RBrace token.
+        if self.starts_with("{") {
+            if let Some(depth) = self.template_braces.last_mut() {
+                *depth += 1;
+            }
+            self.advance_char();
+            self.push(TokenKind::LBrace, start);
+            return;
+        }
+        if self.starts_with("}") {
+            if let Some(&depth) = self.template_braces.last() {
+                if depth == 0 {
+                    self.template_braces.pop();
+                    self.in_template = true;
+                    return;
+                }
+                *self.template_braces.last_mut().expect("depth checked") -= 1;
+            }
+            self.advance_char();
+            self.push(TokenKind::RBrace, start);
+            return;
+        }
         let operators: [(&str, TokenKind); 24] = [
             ("?.", TokenKind::QuestionDot),
             ("===", TokenKind::StrictEq),

@@ -1,0 +1,15 @@
+// Synchronous promise combinators: `Promise.resolve`, `.then` (with
+// flattening of returned promises) and `.catch` (pass-through: promises
+// here never reject).
+Promise.resolve(1).then((n: number) => console.log(n));
+let incremented = Promise.resolve(41).then((n: number) => n + 1);
+console.log(await incremented);
+let caught = Promise.resolve(3).catch((e: string) => 0);
+console.log(await caught);
+let flattened = Promise.resolve(2).then((n: number) => Promise.resolve(n * 10));
+console.log(await flattened);
+console.log(await Promise.resolve());
+async function named(): number {
+    return 5;
+}
+console.log(await named().then((n: number) => n + 1));

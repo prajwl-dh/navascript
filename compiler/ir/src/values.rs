@@ -25,6 +25,9 @@ pub enum IrType {
         ret: Box<IrType>,
     },
     Void,
+    /// The `undefined` value: the null pointer carrying this static type so
+    /// `console.log` distinguishes it from `null`.
+    Undefined,
     /// A runtime-tagged value that can hold any primitive or reference.
     Dynamic,
     /// A type whose layout is not fixed until the runtime phase.
@@ -50,6 +53,7 @@ impl IrType {
                 ret.display()
             ),
             IrType::Void => "void".to_owned(),
+            IrType::Undefined => "undefined".to_owned(),
             IrType::Dynamic => "any".to_owned(),
             IrType::Opaque => "opaque".to_owned(),
         }
@@ -72,4 +76,6 @@ pub enum Value {
         ty: Box<IrType>,
     },
     Null,
+    /// The `undefined` literal (the checker-resolved `undefined` identifier).
+    Undefined,
 }

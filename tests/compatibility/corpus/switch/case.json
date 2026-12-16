@@ -1,0 +1,6 @@
+{
+  "id": "switch",
+  "title": "Switch statements with fallthrough",
+  "category": "runtime",
+  "expect": "match"
+}

@@ -65,6 +65,8 @@ pub enum ExprKind {
         params: Vec<super::item::Param>,
         return_ty: Option<super::types::TypeAnnotation>,
         body: ArrowBody,
+        /// `async` prefix: the result is wrapped in a promise (ADR-0029).
+        is_async: bool,
     },
     Call {
         callee: Box<Expr>,

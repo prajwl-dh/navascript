@@ -2,7 +2,7 @@
 
 The native backend emits calls into the C runtime sources under `runtime/`:
 `navascript_runtime.h` declares the ABI, `navascript_runtime.c` is only the process entry
-point, and `memory/`, `bigint/`, `strings/`, `arrays/`, `objects/`, `io/`, `unicode/`, `stack/` and
+point, and `memory/`, `bigint/`, `strings/`, `arrays/`, `objects/`, `io/`, `unicode/`, `stack/`, `math/` and
 `console/` each implement one concern. This is the contract between `navascript-codegen` and the
 runtime; keep both in sync. `navascript-codegen::RUNTIME_FILES` embeds these sources
 for the driver's build pipeline.
@@ -78,12 +78,15 @@ for the driver's build pipeline.
 | `int64_t navascript_number_index(double)` | validated array/string index |
 | `NavaScriptArray *navascript_array_push_number(NavaScriptArray *, double)` | grown number array |
 | `NavaScriptArray *navascript_array_push_string(NavaScriptArray *, const char *)` | grown string array |
-| `NavaScriptValue *navascript_box_{number,bigint,bool,string,null}(value)` | tagged `any` value |
+| `NavaScriptValue *navascript_box_{number,bigint,bool,string,ref,undefined,null}(value)` | tagged `any` value |
 | `double navascript_as_number(NavaScriptValue *)` | checked number unbox |
 | `i64 navascript_as_bigint(NavaScriptValue *)` | checked bigint unbox |
 | `i32 navascript_as_bool(NavaScriptValue *)` | checked boolean unbox |
 | `const char *navascript_as_string(NavaScriptValue *)` | checked string unbox |
-| `double navascript_tag_of(NavaScriptValue *)` | runtime tag (0 number, 1 bigint, 2 boolean, 3 string, 4 reference, 5 null) |
+| `double navascript_tag_of(NavaScriptValue *)` | runtime tag (0 number, 1 bigint, 2 boolean, 3 string, 4 reference, 5 null, 6 undefined) |
+| `i32 navascript_dynamic_equals(NavaScriptValue *, NavaScriptValue *)` | strict tagged equality (tag + payload; NaN unequal) |
+| `double navascript_math_max(double, double)` / `navascript_math_min` | NaN-propagating extrema for `Math.max`/`Math.min` |
+| `double navascript_math_round(double)` | JavaScript `Math.round` (half toward positive infinity) |
 | `i32 navascript_truthy(NavaScriptValue *)` | JavaScript truthiness of a tagged value |
 | `void navascript_format_number(double, char *, size_t)` | JS-like number formatting |
 | `char *navascript_number_to_string(double)` | numeric coercion for `+` |

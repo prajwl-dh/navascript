@@ -29,7 +29,7 @@ impl Parser<'_> {
                 span: Span::new(self.file, expr.span.start as usize, close.end as usize),
             }
         } else {
-            let property = self.parse_ident("expected a property name")?;
+            let property = self.parse_property_name()?;
             Expr {
                 kind: ExprKind::Member {
                     object: Box::new(expr.clone()),

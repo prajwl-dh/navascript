@@ -39,6 +39,11 @@ void navascript_stack_overflow(void);
 void navascript_format_number(double value, char *buffer, size_t capacity);
 char *navascript_number_to_string(double value);
 
+/* -------------------------------- math ----------------------------------- */
+double navascript_math_max(double left, double right);
+double navascript_math_min(double left, double right);
+double navascript_math_round(double value);
+
 /* ------------------------------ bigints ---------------------------------- */
 int64_t navascript_bigint_div(int64_t lhs, int64_t rhs);
 int64_t navascript_bigint_mod(int64_t lhs, int64_t rhs);
@@ -90,7 +95,7 @@ void *navascript_object_get_ptr(NavaScriptObject *object, int64_t index);
 
 /* ----------------------- tagged dynamic values -------------------------- */
 typedef struct {
-    int64_t tag; /* 0 number, 1 bigint, 2 boolean, 3 string, 4 reference, 5 null */
+    int64_t tag; /* 0 number, 1 bigint, 2 boolean, 3 string, 4 reference, 5 null, 6 undefined */
     union {
         double number;
         int64_t bigint;
@@ -103,6 +108,8 @@ NavaScriptValue *navascript_box_number(double value);
 NavaScriptValue *navascript_box_bigint(int64_t value);
 NavaScriptValue *navascript_box_bool(int32_t value);
 NavaScriptValue *navascript_box_string(const char *value);
+NavaScriptValue *navascript_box_ref(void *value);
+NavaScriptValue *navascript_box_undefined(void);
 NavaScriptValue *navascript_box_null(void);
 double navascript_as_number(NavaScriptValue *value);
 int64_t navascript_as_bigint(NavaScriptValue *value);
@@ -110,6 +117,7 @@ int32_t navascript_as_bool(NavaScriptValue *value);
 const char *navascript_as_string(NavaScriptValue *value);
 double navascript_tag_of(NavaScriptValue *value);
 int navascript_truthy(NavaScriptValue *value);
+int navascript_dynamic_equals(NavaScriptValue *left, NavaScriptValue *right);
 
 /* ------------------------- stdlib / process I/O -------------------------- */
 void navascript_init_io(int argc, char **argv);
