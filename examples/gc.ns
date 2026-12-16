@@ -1,13 +1,60 @@
-// Phase 8.1: explicit conservative collection.
+// Precise garbage collection: typed tracing, closure captures, nested frames
+// and explicit collection (ADR-0036).
+function label(prefix: string, index: number): string {
+    let local: string = prefix + str_slice("0123456789", index, index + 1);
+    collect();
+    return local + "-tail";
+}
+
+function nested(depth: number, text: string): string {
+    let copy: string = str_slice(text, 0, text.length);
+    if (depth <= 0) {
+        collect();
+        return copy;
+    }
+    let inner: string = nested(depth - 1, copy);
+    collect();
+    return inner + copy;
+}
+
+function collectAndJoin(left: string, right: string): string {
+    collect();
+    return left + "|" + right;
+}
+
+function collectParam(text: string, items: string[]): string {
+    collect();
+    return text + ":" + items[1];
+}
+
+function makeGreeter(prefix: string): () => string {
+    let local: string = str_slice(prefix, 0, prefix.length) + "-world";
+    return (): string => {
+        collect();
+        return "hello " + local;
+    };
+}
+
 let keep: any = to_any_string("alive");
+let words: string[] = ["alpha", "beta"];
+let holder = { title: "kept", items: words };
+let greet = makeGreeter("pre");
+
+collect();
+console.log(as_string(keep));
+console.log(holder.title);
+console.log(holder.items[1]);
+console.log(words[0]);
+console.log(greet());
+console.log(collectAndJoin(str_slice("alpha-", 0, 5), str_slice("beta-", 0, 4)));
+console.log(collectParam(str_slice("param-", 0, 5), words));
+console.log(label("item-", 2));
+console.log(nested(2, "ab"));
+
+let baseline: number = live_bytes();
 for (let i = 0; i < 100; i = i + 1) {
     let garbage: string = str_slice("aaaaaaaaaa", 0, 5);
 }
 collect();
-console.log(as_string(keep));
-console.log(live_bytes() > 0);
-for (let i = 0; i < 100; i = i + 1) {
-    let more_garbage: string = str_slice("bbbbbbbbbb", 0, 4);
-}
-collect();
+console.log(live_bytes() - baseline < 200);
 console.log(as_string(keep));

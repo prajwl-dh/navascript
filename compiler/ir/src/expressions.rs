@@ -331,8 +331,8 @@ impl FunctionBuilder {
                         lowerer.error(format!("unknown field '{}'", field.name), field.span);
                     }
                 }
-                // Omitted optional properties need an explicit neutral value;
-                // otherwise the arena leaves an arbitrary byte pattern.
+                // Omitted optional properties get an explicit neutral value
+                // instead of relying on zero-initialized GC slots.
                 for (index, (name, field_ty)) in field_types.iter().enumerate() {
                     if fields.iter().any(|field| &field.name == name) {
                         continue;

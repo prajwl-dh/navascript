@@ -7,15 +7,30 @@ point, and `memory/`, `bigint/`, `strings/`, `arrays/`, `objects/`, `io/`, `unic
 runtime; keep both in sync. `navascript-codegen::RUNTIME_FILES` embeds these sources
 for the driver's build pipeline.
 
-## Memory (ADR-0033 and ADR-0034, supersedes ADR-0005)
+## Memory (ADR-0033 and ADR-0036, supersedes the GC parts of ADR-0005/0034)
 
-- Growable linked chunks of 1 MiB doubling to 64 MiB. `navascript_alloc(bytes)`
-  first reuses a suitably sized freed block; otherwise it bumps the current
-  chunk. Payloads are zero-filled and 8-byte aligned.
-- Every allocation carries a header. The explicit `collect()` builtin runs a
-  conservative mark-sweep over stack roots, callee-saved registers and marked
-  blocks; false positives may retain garbage. Failure to grow prints
-  `navascript: cannot grow runtime arena` and exits 1.
+- Growable chunks start at 1 MiB and double up to 64 MiB. Blocks are 16-byte
+  aligned, zero-filled and carry a header with a typed layout descriptor:
+  `NAVASCRIPT_GC_RAW` leaves (strings, file buffers) are never traced,
+  `NAVASCRIPT_GC_ARRAY` blocks trace inline slots when `pointer_slots` is set,
+  `NAVASCRIPT_GC_OBJECT` blocks trace fields selected by the static
+  `pointer_flags` mask, and `NAVASCRIPT_GC_BOX` blocks trace their payload only
+  for reference tags (3 and 4). Code addresses are excluded from closure
+  masks.
+- Collection is precise non-moving mark-sweep. Compiled functions push a root
+  frame of pointers to live pointer cells (`navascript_gc_push_frame`) at entry
+  and pop it before every return; parameters, pointer stack slots and pointer
+  SSA results are registered that way. A membership hash map validates traced
+  candidates so non-heap pointers (stack, static, code or literal addresses)
+  are ignored. No raw stack or register words are scanned.
+- Collection runs on explicit `collect()` calls and automatically at an
+  allocation safe point when bytes allocated since the last collection reach
+  `max(8 MiB, 2 * live_bytes)`. The caller roots operands before every
+  allocating runtime call. Freed blocks are recycled through a free list inside
+  the chunks, with physically adjacent free blocks coalesced during sweep.
+  Chunks live for the whole process and are reclaimed by the OS at exit; there
+  is no shutdown hook or finalizer pass. Failure to obtain memory prints
+  `navascript: out of memory` and exits 1.
 - All logical slots are 8 bytes. Boolean slots use one byte inside an 8-byte
   slot; the others store `double`, `int64_t` (bigint) or pointer values.
 
@@ -32,13 +47,17 @@ for the driver's build pipeline.
 
 | Signature | Purpose |
 | --- | --- |
-| `void *navascript_alloc(size_t)` | arena allocation |
+| `void *navascript_alloc(size_t)` | raw leaf allocation (never traced) |
+| `void *navascript_gc_alloc(size_t, NavaScriptGcKind, const uint8_t *)` | typed GC block allocation |
+| `void navascript_gc_push_frame(void *const *, size_t)` | register a frame's live root cells |
+| `void navascript_gc_pop_frame(void)` | unregister the innermost root frame |
+| `void navascript_gc_add_global_root(void *)` | register a persistent root cell |
 | `void navascript_runtime_error(const char *)` | fatal diagnostic, exit 1 |
-| `void navascript_gc_init(void)` | record the stack base for root scanning |
+| `void navascript_gc_init(void)` | initialize collector state |
 | `void navascript_init_io(int, char **)` | install OS arguments for `get_argv` |
-| `void navascript_collect(void)` | explicit conservative mark-sweep |
+| `void navascript_collect(void)` | explicit precise mark-sweep |
 | `double navascript_live_bytes(void)` | bytes held by live allocations |
-| `char *navascript_read_file(const char *)` | read a whole file into the arena |
+| `char *navascript_read_file(const char *)` | read a whole file into a GC raw block |
 | `void navascript_write_file(const char *, const char *)` | write a whole file |
 | `NavaScriptArray *navascript_get_argv(void)` | process arguments as string array |
 | `char *navascript_str_slice(const char *, double, double)` | substring |
@@ -64,11 +83,11 @@ for the driver's build pipeline.
 | `i32 navascript_string_equals(const char *, const char *)` | string content equality |
 | `i64 navascript_string_length(const char *)` | byte length |
 | `char *navascript_string_char_at(const char *, i64)` | single-character string |
-| `ptr navascript_array_new(i64)` | allocate an array of 8-byte slots |
+| `ptr navascript_array_new(i64, i32)` | allocate an array of 8-byte slots with a pointer-slot flag |
 | `navascript_array_set_{f64,i64,bool,ptr}(ptr, i64, value)` | bounds-checked slot write |
 | `navascript_array_get_{f64,i64,bool,ptr}(ptr, i64)` | bounds-checked slot read |
 | `i64 navascript_array_length(ptr)` | array length |
-| `ptr navascript_object_new(i64, ptr)` | object with NUL-separated field-name table |
+| `ptr navascript_object_new(i64, ptr, ptr)` | object with NUL-separated field-name table and pointer mask |
 | `navascript_object_set_{f64,i64,bool,ptr}(ptr, i64, value)` | bounds-checked field write |
 | `navascript_object_get_{f64,i64,bool,ptr}(ptr, i64)` | bounds-checked field read |
 | `navascript_console_log_{f64,i64,bool,str}(value)` | stdout printing |
@@ -79,7 +98,13 @@ checked on every access.
 
 ## Tests
 
-`tests/runtime/runtime_test.c` is compiled by `clang` and run by
-`tests/runtime/runtime.rs`; it covers alignment, strings, number coercion,
-array/object slot access (including bigint slots), bigint div/mod/pow and
-cross-slot isolation.
+`tests/runtime/runtime_test.c` is compiled by `clang` at `-O0` and `-O2` and
+run by `tests/runtime/runtime.rs`; it covers 16-byte alignment, strings,
+number coercion, substring/char-code bounds, array/object slot access
+(including bigint slots), bigint div/mod/pow, cross-slot isolation, typed
+tracing through isolated array/object/box/chain edges, ignored non-heap
+pointers, cycles, nested frames, global roots, adjacent-free coalescing and
+automatic collection under allocation pressure. Native tests in
+`tests/driver/native.rs` exercise the
+same guarantees through `examples/gc.ns`, `examples/gc_pressure.ns` and
+`examples/gc_stress.ns`, including `--release` LLVM `O3` builds.

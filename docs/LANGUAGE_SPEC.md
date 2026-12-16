@@ -63,7 +63,7 @@ and the intent to grow toward broad compatibility. Status values mirror
   `+ - *` wrap on overflow while div/mod/pow are checked. Arbitrary precision
   is out of scope.
 - [x] `boolean` — emitted as LLVM `i1`; prints `true`/`false`.
-- [x] `string` — NUL-terminated arena buffers (Phase 5); literals, `+`,
+- [x] `string` — NUL-terminated GC-managed buffers (Phase 5); literals, `+`,
   `length`, indexing and equality work natively.
 - [x] `void`
 - [~] `null` — type-checks and prints as `null`; usable as the null member of a
@@ -192,16 +192,18 @@ and the intent to grow toward broad compatibility. Status values mirror
 
 ## 8. Runtime semantics
 
-- [x] Memory allocation: growable arena with explicit conservative `collect()`
-  (ADR-0034); collection is not automatic or generational.
-- [x] Strings: NUL-terminated arena buffers; literals, concatenation, `length`,
+- [x] Memory management: precise non-moving mark-sweep GC with typed root
+  frames and automatic collection at allocation pressure, plus explicit
+  `collect()`/`live_bytes()` (ADR-0036); collection is not generational or
+  compacting.
+- [x] Strings: NUL-terminated GC-managed buffers; literals, concatenation, `length`,
   indexing and equality work natively.
 - [x] Arrays and objects at runtime: typed slot accessors with bounds and field
   validation; fatal diagnostics on invalid access.
 - [x] Closures (Phase 6, ADR-0027) — function values are runtime objects with
   a code pointer and captured bindings; closures receive the object as a hidden
   parameter and use the typed object slot accessors. Allocations live in the
-  program-lifetime arena.
+  GC-managed heap and are traced through closure field masks.
 - [x] Promises (Phase 6, ADR-0029) — one-slot runtime objects produced by
    `async function`; `Promise<void>` lowers to `void`. No runtime scheduler.
 - [x] Exceptions (Phase 6, ADR-0028) — same-function `throw`/`try`/`catch`/

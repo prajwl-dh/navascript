@@ -163,6 +163,37 @@ fn out_of_bounds_index_is_a_runtime_error() {
 }
 
 #[test]
+fn negative_dynamic_string_index_is_a_runtime_error() {
+    let Some(binary) = compile("string_index_error.ns", "string-index-error", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary)
+        .output()
+        .expect("run string index error program");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("string index out of bounds"), "{stderr}");
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn fractional_dynamic_index_is_a_runtime_error() {
+    let Some(binary) = compile("index_conversion_error.ns", "index-conversion-error", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary)
+        .output()
+        .expect("run index conversion error program");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("index must be a finite integer"),
+        "{stderr}"
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
 fn loops_run_natively() {
     let Some(binary) = compile("loops.ns", "loops", &[]) else {
         return;
@@ -448,7 +479,7 @@ fn self_hosting_stdlib_builtins_run_natively() {
     );
     assert_eq!(
         String::from_utf8_lossy(&run.stdout),
-        "2\n6\nabc\n1\n97\n2\n9\ntrue\ntrue\n-1\n0\n"
+        "2\n6\nabc\n1\n97\ndef\n\n-1\n-1\n98\n2\n9\ntrue\ntrue\n-1\n0\n"
     );
     assert_eq!(std::fs::read_to_string(&output).expect("read output"), "ab");
     let _ = std::fs::remove_dir_all(&directory);
@@ -473,8 +504,12 @@ fn tagged_values_run_natively() {
     let _ = std::fs::remove_file(binary);
 }
 
+fn gc_expected_output() -> &'static str {
+    "alive\nkept\nbeta\nalpha\nhello pre-world\nalpha|beta\nparam:beta\nitem-2-tail\nababab\ntrue\nalive\n"
+}
+
 #[test]
-fn conservative_collection_preserves_live_values() {
+fn precise_collection_preserves_live_values() {
     let Some(binary) = compile("gc.ns", "gc", &[]) else {
         return;
     };
@@ -486,7 +521,103 @@ fn conservative_collection_preserves_live_values() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "alive\ntrue\nalive\n"
+        gc_expected_output()
     );
     let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn optimized_precise_collection_preserves_live_values() {
+    if !navascript_driver::build::optimized_native_tools_available() {
+        return;
+    }
+    let Some(binary) = compile("gc.ns", "gc-release", &["--release"]) else {
+        return;
+    };
+    let output = Command::new(&binary).output().expect("run gc release");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        gc_expected_output()
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
+fn run_gc_stress_test(name: &str, extra: &[&str]) {
+    let Some(binary) = compile("gc_stress.ns", name, extra) else {
+        return;
+    };
+    let directory =
+        std::env::temp_dir().join(format!("nava-gc-stress-{}-{name}", std::process::id()));
+    let _ = std::fs::create_dir_all(&directory);
+    let input = directory.join("large.txt");
+    std::fs::write(&input, "a".repeat(70_000)).expect("write large input");
+    let output = Command::new(&binary)
+        .arg(&input)
+        .output()
+        .expect("run gc stress program");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "70000\n13200000\n1\naaaaa\n"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn automatic_collection_preserves_live_roots() {
+    run_gc_stress_test("gc-stress-debug", &[]);
+}
+
+#[test]
+fn optimized_automatic_collection_preserves_live_roots() {
+    if !navascript_driver::build::optimized_native_tools_available() {
+        return;
+    }
+    run_gc_stress_test("gc-stress-release", &["--release"]);
+}
+
+fn gc_pressure_expected_output() -> &'static str {
+    "65536\n12000000\nheld\nbeta\nalpha\nboxed\nkept\n3\ntrue\nboxed\nlambda\nstart!\nstart!!\ntrue\n"
+}
+
+fn run_gc_pressure_test(name: &str, extra: &[&str]) {
+    let Some(binary) = compile("gc_pressure.ns", name, extra) else {
+        return;
+    };
+    let output = Command::new(&binary)
+        .output()
+        .expect("run gc pressure program");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        gc_pressure_expected_output()
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn automatic_collection_preserves_live_object_graphs() {
+    run_gc_pressure_test("gc-pressure-debug", &[]);
+}
+
+#[test]
+fn optimized_automatic_collection_preserves_live_object_graphs() {
+    if !navascript_driver::build::optimized_native_tools_available() {
+        return;
+    }
+    run_gc_pressure_test("gc-pressure-release", &["--release"]);
 }

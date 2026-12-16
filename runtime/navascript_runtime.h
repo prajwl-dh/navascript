@@ -1,12 +1,32 @@
-/* NavaScript runtime ABI — see runtime/README.md. */
+/* NavaScript runtime ABI — see runtime/README.md.
+ *
+ * Memory model (ADR-0036): the collector is precise. Compiled functions
+ * register their live pointer cells through `navascript_gc_push_frame`, and
+ * every heap allocation carries a typed layout so tracing never scans raw
+ * stack words or non-pointer payload fields.
+ */
 #ifndef NAVASCRIPT_RUNTIME_H
 #define NAVASCRIPT_RUNTIME_H
 
 #include <stddef.h>
 #include <stdint.h>
 
-/* ------------------------------ arena ----------------------------------- */
-void *navascript_alloc(size_t bytes);
+/* --------------------------- memory management -------------------------- */
+typedef enum {
+    NAVASCRIPT_GC_RAW = 0,   /* leaf bytes (strings, file buffers, test data) */
+    NAVASCRIPT_GC_ARRAY = 1, /* NavaScriptArray followed by inline slots */
+    NAVASCRIPT_GC_OBJECT = 2,/* NavaScriptObject followed by inline slots */
+    NAVASCRIPT_GC_BOX = 3    /* NavaScriptValue tagged payload */
+} NavaScriptGcKind;
+
+void navascript_gc_init(void);
+void navascript_gc_push_frame(void *const *cells, size_t count);
+void navascript_gc_pop_frame(void);
+void navascript_gc_add_global_root(void *cell);
+void *navascript_gc_alloc(size_t bytes, NavaScriptGcKind kind, const uint8_t *pointer_flags);
+void *navascript_alloc(size_t bytes); /* raw leaf allocation (no traced pointers) */
+void navascript_collect(void);
+double navascript_live_bytes(void);
 void navascript_runtime_error(const char *message);
 
 /* ------------------------------ numbers --------------------------------- */
@@ -27,10 +47,12 @@ char *navascript_string_char_at(const char *string, int64_t index);
 /* ------------------------------ arrays ---------------------------------- */
 typedef struct {
     int64_t length;
-    void *slots; /* length * 8 bytes */
+    int32_t pointer_slots; /* non-zero when slots hold traced pointers */
+    int32_t reserved;
 } NavaScriptArray;
+#define NAVASCRIPT_ARRAY_SLOTS_OFFSET ((sizeof(NavaScriptArray) + 7u) & ~(size_t)7u)
 
-NavaScriptArray *navascript_array_new(int64_t length);
+NavaScriptArray *navascript_array_new(int64_t length, int32_t pointer_slots);
 void navascript_array_set_f64(NavaScriptArray *array, int64_t index, double value);
 double navascript_array_get_f64(NavaScriptArray *array, int64_t index);
 void navascript_array_set_i64(NavaScriptArray *array, int64_t index, int64_t value);
@@ -44,11 +66,12 @@ int64_t navascript_array_length(NavaScriptArray *array);
 /* ------------------------------ objects --------------------------------- */
 typedef struct {
     int64_t count;
-    const char **names; /* metadata for future reflection */
-    void *slots;        /* count * 8 bytes */
+    const char *names; /* static NUL-separated field-name metadata */
 } NavaScriptObject;
+#define NAVASCRIPT_OBJECT_SLOTS_OFFSET ((sizeof(NavaScriptObject) + 7u) & ~(size_t)7u)
 
-NavaScriptObject *navascript_object_new(int64_t count, const char *names);
+NavaScriptObject *navascript_object_new(int64_t count, const char *names,
+                                        const uint8_t *pointer_flags);
 void navascript_object_set_f64(NavaScriptObject *object, int64_t index, double value);
 double navascript_object_get_f64(NavaScriptObject *object, int64_t index);
 void navascript_object_set_i64(NavaScriptObject *object, int64_t index, int64_t value);
@@ -82,15 +105,13 @@ double navascript_tag_of(NavaScriptValue *value);
 
 /* ------------------------- stdlib / process I/O -------------------------- */
 void navascript_init_io(int argc, char **argv);
-void navascript_gc_init(void);
-void navascript_collect(void);
-double navascript_live_bytes(void);
 char *navascript_read_file(const char *path);
 void navascript_write_file(const char *path, const char *contents);
 NavaScriptArray *navascript_get_argv(void);
 char *navascript_str_slice(const char *value, double start, double end);
 double navascript_str_index_of(const char *value, const char *needle);
 double navascript_str_char_code_at(const char *value, double index);
+double navascript_str_compare(const char *left, const char *right);
 double navascript_char_class(double code);
 int64_t navascript_number_index(double value);
 NavaScriptArray *navascript_array_push_number(NavaScriptArray *array, double value);

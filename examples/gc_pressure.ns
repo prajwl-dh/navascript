@@ -1,0 +1,46 @@
+// Automatic collection under allocation pressure with live strings, arrays,
+// objects with mixed pointer/scalar fields, tagged boxes and closure cells.
+function makeCounter(initial: string): () => string {
+    let current: string = initial;
+    return (): string => {
+        current = current + "!";
+        return current;
+    };
+}
+
+let words: string[] = ["alpha", "beta"];
+let holder = { title: "held", items: words };
+let tagged: any = to_any_string("boxed");
+let mixed = {
+    count: 3,
+    ok: true,
+    label: "kept",
+    dynamic: tagged,
+    fn: (): string => "lambda"
+};
+let counter = makeCounter(str_slice("start---", 0, 5));
+let seed = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ+-";
+let big: string = seed;
+for (let i = 0; i < 10; i = i + 1) {
+    big = big + big;
+}
+console.log(big.length);
+let total: number = 0;
+for (let i = 0; i < 200; i = i + 1) {
+    let garbage: string = str_slice(big, 0, 60000);
+    total = total + garbage.length;
+}
+console.log(total);
+console.log(holder.title);
+console.log(holder.items[1]);
+console.log(words[0]);
+console.log(as_string(tagged));
+console.log(mixed.label);
+console.log(mixed.count);
+console.log(mixed.ok);
+console.log(as_string(mixed.dynamic));
+console.log(mixed.fn());
+console.log(counter());
+console.log(counter());
+collect();
+console.log(live_bytes() < 1024 * 1024);

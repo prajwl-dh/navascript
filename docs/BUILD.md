@@ -186,8 +186,9 @@ code 1.
 
 ## 7. Current limitations
 
-- Runtime memory uses a growable arena with conservative mark-sweep reclamation
-  via `collect()` (ADR-0034); collection is explicit and can retain garbage.
+- Runtime memory uses precise non-moving mark-sweep GC with typed root frames,
+  automatic collection under allocation pressure and explicit `collect()`
+  (ADR-0036); collection is not generational or compacting.
 - Exceptions work within one function (ADR-0028): `throw` targets the innermost
   enclosing catch and body/catch converge through `finally`. Cross-function
   throws, abrupt control flow out of protected regions and unannotated catch
@@ -211,7 +212,7 @@ code 1.
   `array_push_number` and `array_push_string` (ADR-0033), `char_class` for
   Rust-compatible Unicode classification (ADR-0035), plus tagged-value
   (`to_any_*`, `as_*`, `tag_of`) and GC (`collect`, `live_bytes`) builtins
-  (ADR-0034).
+  (ADR-0034/0036).
 - Debug builds apply IR folding/DCE only and use `llc -O0`; source-level debug
   info is Phase 11. The optimization pass set and benchmark results are in
   `docs/BENCHMARKS.md` (ADR-0031).

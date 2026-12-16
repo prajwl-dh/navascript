@@ -31,7 +31,7 @@ completed task. Anything marked `[~]` or `[!]` should have a note in the
 | Phase 7 — Compatibility | [x] Complete (32-case corpus, measured report, 19/19 executed cases pass) |
 | Phase 8 — Optimization | [x] Complete (IR passes, LLVM pipelines, escape analysis, 4-benchmark report) |
 | Pre-bootstrap audit | [x] Complete (provable bugs fixed, stdlib/argv/file I/O added, gaps recorded) |
-| Phase 8.1 — Representation hardening | [x] Complete (tagged any/unions, conservative GC, per-file diagnostics) |
+| Phase 8.1 — Representation hardening | [x] Complete (tagged any/unions, precise GC (ADR-0036), per-file diagnostics) |
 | Phase 9 — Self-hosting | [~] In progress (self-hosted lexer complete; parser next) |
 | Phase 10 — Bootstrap | [ ] Not started |
 | Phase 11 — Production readiness | [ ] Not started |
@@ -173,7 +173,7 @@ limitations for every milestone.
   run compiled binaries in both debug and release modes.
 
 ### Phase 5 — Runtime
-- [x] Memory allocation with a documented program-lifetime arena (ADR-0005)
+- [x] Memory allocation with a documented program-lifetime arena (ADR-0005; later replaced by growable chunks and precise GC in ADR-0033/0036)
 - [x] Strings: literals, concatenation, `length`, indexing, equality, `console.log`
 - [x] Arrays: literals, indexing, assignment, `length` (numbers, booleans, refs)
 - [x] Objects: literals, field get/set with runtime field validation
@@ -276,13 +276,16 @@ limitations for every milestone.
 - **Accepted deviation:** "efficient memory layout" is realised by eliminating
   provably non-escaping stack slots, not by changing runtime object layouts;
   general escape analysis across blocks or closures remains future work;
-  tagged values and conservative GC were delivered in Phase 8.1 (ADR-0034).
+  tagged values and GC were delivered in Phase 8.1 (ADR-0034, collector
+  replaced by ADR-0036).
 
 ### Phase 8.1 — Representation hardening
 - [x] `any` and mixed unions use runtime-tagged values with checked boxing and
   unboxing; assignments between untagged and tagged types are diagnosed
-- [x] Conservative mark-sweep GC (`collect()`, `live_bytes()`) with recycled
-  blocks re-registered for marking; two collection cycles are tested
+- [x] Precise typed mark-sweep GC (`collect()`, `live_bytes()`) with root
+  frames, automatic collection under allocation pressure, typed field masks
+  and recycled blocks (ADR-0036); debug and `--release` tests cover explicit
+  and automatic collection
 - [x] Per-file diagnostic attribution through `SourceMap`; errors name the
   originating module and its own line/column
 - **Current evidence:** `cargo fmt --all -- --check`, `cargo clippy --workspace
@@ -612,7 +615,8 @@ limitations for every milestone.
 
 ### 2026-11-21 — Phase 5 (Runtime) implemented
 - Resolved ADR-0005 with a program-lifetime bump arena (16 MiB, 8-byte aligned,
-  fatal error on exhaustion) and ADR-0015 deferring closures and exceptions.
+  fatal error on exhaustion; later superseded by ADR-0033/0036) and ADR-0015
+  deferring closures and exceptions.
 - `runtime/navascript_runtime.c` grew from a numeric shim into a real runtime:
   strings (NUL-terminated arena buffers), arrays and objects with typed slot
   accessors, field-name tables, bounds checks and fatal error reporting.
@@ -1101,8 +1105,9 @@ limitations for every milestone.
 - Added self-hosting primitives: typed `read_file`, `write_file`, `get_argv`,
   `str_slice`, `str_index_of`, `str_char_code_at`, `str_compare`,
   `array_push_number` and `array_push_string` builtins, OS argv bridging and a
-  growable program-lifetime arena (ADR-0033 supersedes the fixed-arena part of
-  ADR-0005). `examples/self_host_stdlib.ns` exercises the full path natively.
+  growable program-lifetime arena (ADR-0033 superseded the fixed-arena part of
+  ADR-0005; ADR-0036 later replaced allocation/reclamation with precise GC).
+  `examples/self_host_stdlib.ns` exercises the full path natively.
 - Review-driven follow-ups: generated names moved to a reserved prefix, string
   ordering was restored with a real lexicographic helper rather than removed,
   `array_push_number` was covered by the stdlib example, `verify.rs` call checks
@@ -1119,10 +1124,11 @@ limitations for every milestone.
 - Added `Type::Any` / `IrType::Dynamic` with a runtime `NavaScriptValue` tag and
   checked `to_any_*` / `as_*` builtins; mixed unions now lower to tagged values
   and untagged assignment is diagnosed.
-- Added conservative mark-sweep reclamation: block headers, stack and
-  callee-saved register root scanning, `collect()` / `live_bytes()` builtins.
-  A review defect (recycled blocks missing from the live list) was fixed and a
-  two-cycle collection test added.
+- Added mark-sweep reclamation with block headers and `collect()` /
+  `live_bytes()` builtins. (The original stack/register-scanning collector was
+  later replaced by precise typed root frames and masks in ADR-0036.) A review
+  defect (recycled blocks missing from the live list) was fixed and a two-cycle
+  collection test added.
 - Added `SourceMap` so diagnostics name the originating file; `modules::load`
   records each source range. Full per-file symbol scoping remains future work.
 - Two-axis review of the diff was applied before this doc update: corrected the
@@ -1170,3 +1176,30 @@ limitations for every milestone.
 - Add a dated entry to the Work log for every meaningful change.
 - Update the "Current phase" and "Last updated" fields at the top.
 - Never mark something `[x]` unless a test proves it (AI Agent Development Rule 10).
+
+### 2026-12-15 — Foundation hardening: precise GC and runtime bounds
+- Replaced the conservative stack/register-scanning collector with precise
+  typed mark-sweep GC (ADR-0036): explicit root frames pushed/popped by
+  generated code for pointer parameters, pointer slots and pointer SSA results;
+  global root cells for runtime state; pointer-membership hash validation;
+  typed `RAW`/`ARRAY`/`OBJECT`/`BOX` blocks with inline headers/slots, pointer
+  slot flags, per-field masks and code-slot exclusion for closures; non-moving
+  free-list recycling with adjacent-free coalescing; automatic collection at
+  `max(8 MiB, 2 * live_bytes)` bytes allocated since the last collection.
+- Hardened runtime bounds and indexing: signed index conversion validates the
+  full `int64_t` range, array/object/string accessors reject negative or
+  out-of-range indices, `str_slice` supports negative relative indices with
+  clamped bounds, `str_char_code_at` returns `-1` for absent indices, and
+  string/file allocation and push helpers check overflow/null paths.
+- Added 16-byte alignment, edge/typed-tracing/cycle/nested-frame/coalescing/
+  automatic GC runtime C tests (compiled at both `-O0` and `-O2`) and native tests for
+  `examples/gc.ns`, `examples/gc_pressure.ns` and `examples/gc_stress.ns`
+  including `--release` builds; added codegen assertions for root frames,
+  pointer masks, closure code-slot exclusion and array pointer-slot flags.
+- Updated `runtime/README.md`, `docs/COMPATIBILITY.md`, `docs/LANGUAGE_SPEC.md`,
+  `docs/ARCHITECTURE.md`, `docs/BUILD.md`, `docs/ROADMAP.md` and ADR-0036.
+- Verified: `cargo fmt --all -- --check`, `cargo clippy --workspace
+  --all-targets -- -D warnings`, `cargo test --workspace` (all crates, including
+  38 native driver tests, 23 codegen tests and the runtime C tests at `-O0` and
+  `-O2`), `python3 scripts/compat.py --check`, `python3 scripts/benchmark.py
+  --check`, and the compatibility/benchmark Python unit tests all pass.

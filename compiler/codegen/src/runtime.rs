@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use navascript_ir::IrType;
+use navascript_ir::{IrType, Value};
 
 /// (flattened output name, repository-relative path, source text).
 pub const RUNTIME_FILES: &[(&str, &str, &str)] = &[
@@ -69,7 +69,7 @@ pub(super) const RUNTIME_DECLS: &[&str] = &[
     "declare i32 @navascript_string_equals(ptr, ptr) nounwind",
     "declare i64 @navascript_string_length(ptr) nounwind",
     "declare ptr @navascript_string_char_at(ptr, i64) nounwind",
-    "declare ptr @navascript_array_new(i64) nounwind",
+    "declare ptr @navascript_array_new(i64, i32) nounwind",
     "declare void @navascript_array_set_f64(ptr, i64, double) nounwind",
     "declare double @navascript_array_get_f64(ptr, i64) nounwind",
     "declare void @navascript_array_set_i64(ptr, i64, i64) nounwind",
@@ -79,7 +79,7 @@ pub(super) const RUNTIME_DECLS: &[&str] = &[
     "declare void @navascript_array_set_ptr(ptr, i64, ptr) nounwind",
     "declare ptr @navascript_array_get_ptr(ptr, i64) nounwind",
     "declare i64 @navascript_array_length(ptr) nounwind",
-    "declare ptr @navascript_object_new(i64, ptr) nounwind",
+    "declare ptr @navascript_object_new(i64, ptr, ptr) nounwind",
     "declare void @navascript_object_set_f64(ptr, i64, double) nounwind",
     "declare double @navascript_object_get_f64(ptr, i64) nounwind",
     "declare void @navascript_object_set_i64(ptr, i64, i64) nounwind",
@@ -90,6 +90,8 @@ pub(super) const RUNTIME_DECLS: &[&str] = &[
     "declare ptr @navascript_object_get_ptr(ptr, i64) nounwind",
     // Internal helpers declared for ABI completeness (ADR-0016 audit).
     "declare void @navascript_gc_init()",
+    "declare void @navascript_gc_push_frame(ptr, i64) nounwind",
+    "declare void @navascript_gc_pop_frame() nounwind",
     "declare void @navascript_collect()",
     "declare double @navascript_live_bytes()",
     "declare ptr @navascript_alloc(i64) nounwind",
@@ -158,6 +160,32 @@ pub(super) fn encode_field_names(fields: &[(String, IrType)]) -> String {
     for (name, _) in fields {
         encoded.push_str(&escape_llvm_string(name));
         encoded.push_str("\\00");
+    }
+    encoded
+}
+
+pub(super) fn encode_pointer_flags(fields: &[(String, IrType)]) -> String {
+    let mut encoded = String::new();
+    for (_, ty) in fields {
+        encoded.push_str(if super::types::is_gc_pointer(ty) {
+            "\\01"
+        } else {
+            "\\00"
+        });
+    }
+    encoded
+}
+
+/// Closure slot 0 is a raw code address, not a heap reference, so it is
+/// excluded from tracing even though its declared type is a function.
+pub(super) fn encode_closure_flags(captures: &[(String, IrType, Value)]) -> String {
+    let mut encoded = String::from("\\00");
+    for (_, ty, _) in captures {
+        encoded.push_str(if super::types::is_gc_pointer(ty) {
+            "\\01"
+        } else {
+            "\\00"
+        });
     }
     encoded
 }

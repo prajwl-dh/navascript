@@ -1,20 +1,31 @@
-/* Arrays: fixed-length sequences of 8-byte slots with typed accessors. */
+/* Arrays: fixed-length sequences of 8-byte slots with typed accessors.
+ * The header and slots are one typed GC block, so tracing sees a single
+ * object and cannot observe a half-initialized array.
+ */
 #include "navascript_runtime.h"
 
 #include <stdint.h>
 #include <stdio.h>
 
-NavaScriptArray *navascript_array_new(int64_t length) {
+NavaScriptArray *navascript_array_new(int64_t length, int32_t pointer_slots) {
     if (length < 0) {
         navascript_runtime_error("negative array length");
     }
-    if (length > (int64_t)(SIZE_MAX / 8)) {
+    if ((uint64_t)length
+        > (uint64_t)((SIZE_MAX - NAVASCRIPT_ARRAY_SLOTS_OFFSET) / 8u)) {
         navascript_runtime_error("array length too large");
     }
-    NavaScriptArray *array = (NavaScriptArray *)navascript_alloc(sizeof(NavaScriptArray));
+    size_t bytes = NAVASCRIPT_ARRAY_SLOTS_OFFSET + (size_t)length * 8u;
+    NavaScriptArray *array =
+        (NavaScriptArray *)navascript_gc_alloc(bytes, NAVASCRIPT_GC_ARRAY, NULL);
     array->length = length;
-    array->slots = navascript_alloc((size_t)length * 8);
+    array->pointer_slots = pointer_slots ? 1 : 0;
+    array->reserved = 0;
     return array;
+}
+
+static unsigned char *navascript_array_slots(NavaScriptArray *array) {
+    return (unsigned char *)array + NAVASCRIPT_ARRAY_SLOTS_OFFSET;
 }
 
 static void check_index(NavaScriptArray *array, int64_t index) {
@@ -25,42 +36,43 @@ static void check_index(NavaScriptArray *array, int64_t index) {
 
 void navascript_array_set_f64(NavaScriptArray *array, int64_t index, double value) {
     check_index(array, index);
-    ((double *)array->slots)[index] = value;
+    ((double *)navascript_array_slots(array))[index] = value;
 }
 
 double navascript_array_get_f64(NavaScriptArray *array, int64_t index) {
     check_index(array, index);
-    return ((double *)array->slots)[index];
+    return ((double *)navascript_array_slots(array))[index];
 }
 
 void navascript_array_set_i64(NavaScriptArray *array, int64_t index, int64_t value) {
     check_index(array, index);
-    ((int64_t *)array->slots)[index] = value;
+    ((int64_t *)navascript_array_slots(array))[index] = value;
 }
 
 int64_t navascript_array_get_i64(NavaScriptArray *array, int64_t index) {
     check_index(array, index);
-    return ((int64_t *)array->slots)[index];
+    return ((int64_t *)navascript_array_slots(array))[index];
 }
 
 void navascript_array_set_bool(NavaScriptArray *array, int64_t index, int value) {
     check_index(array, index);
-    ((unsigned char *)array->slots)[index * 8] = (unsigned char)(value != 0);
+    ((unsigned char *)navascript_array_slots(array))[index * 8] =
+        (unsigned char)(value != 0);
 }
 
 int navascript_array_get_bool(NavaScriptArray *array, int64_t index) {
     check_index(array, index);
-    return ((unsigned char *)array->slots)[index * 8] != 0;
+    return ((unsigned char *)navascript_array_slots(array))[index * 8] != 0;
 }
 
 void navascript_array_set_ptr(NavaScriptArray *array, int64_t index, void *value) {
     check_index(array, index);
-    ((void **)array->slots)[index] = value;
+    ((void **)navascript_array_slots(array))[index] = value;
 }
 
 void *navascript_array_get_ptr(NavaScriptArray *array, int64_t index) {
     check_index(array, index);
-    return ((void **)array->slots)[index];
+    return ((void **)navascript_array_slots(array))[index];
 }
 
 int64_t navascript_array_length(NavaScriptArray *array) {

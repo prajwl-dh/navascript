@@ -1,4 +1,4 @@
-/* String values are NUL-terminated arena buffers; literals are LLVM globals. */
+/* String values are NUL-terminated GC-managed buffers; literals are LLVM globals. */
 #include "navascript_runtime.h"
 
 #include <ctype.h>
@@ -70,8 +70,14 @@ char *navascript_number_to_string(double value) {
 }
 
 char *navascript_string_concat(const char *left, const char *right) {
+    if (left == NULL || right == NULL) {
+        navascript_runtime_error("string concatenation: null string");
+    }
     size_t left_length = strlen(left);
     size_t right_length = strlen(right);
+    if (right_length == SIZE_MAX || left_length > SIZE_MAX - right_length - 1) {
+        navascript_runtime_error("string too large");
+    }
     char *result = (char *)navascript_alloc(left_length + right_length + 1);
     memcpy(result, left, left_length);
     memcpy(result + left_length, right, right_length);
@@ -80,16 +86,29 @@ char *navascript_string_concat(const char *left, const char *right) {
 }
 
 int navascript_string_equals(const char *left, const char *right) {
+    if (left == NULL || right == NULL) {
+        return left == right;
+    }
     return strcmp(left, right) == 0;
 }
 
 int64_t navascript_string_length(const char *string) {
-    return (int64_t)strlen(string);
+    if (string == NULL) {
+        navascript_runtime_error("string length: null string");
+    }
+    size_t length = strlen(string);
+    if (length > (size_t)INT64_MAX) {
+        navascript_runtime_error("string too large");
+    }
+    return (int64_t)length;
 }
 
 char *navascript_string_char_at(const char *string, int64_t index) {
+    if (string == NULL) {
+        navascript_runtime_error("string index: null string");
+    }
     size_t length = strlen(string);
-    if (index < 0 || (size_t)index >= length) {
+    if (index < 0 || (uint64_t)index >= (uint64_t)length) {
         navascript_runtime_error("string index out of bounds");
     }
     char *result = (char *)navascript_alloc(2);

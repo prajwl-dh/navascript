@@ -66,7 +66,7 @@ a new number and references the old one. Keep entries short and factual.
 ## ADR-0005 — Memory management strategy
 
 - **Date:** 2026-11-20 (decision 2026-11-21)
-- **Status:** Superseded by ADR-0033 (arena growth) and ADR-0034 (reclamation)
+- **Status:** Superseded by ADR-0033 (arena growth), ADR-0034 (tagged values) and ADR-0036 (reclamation)
 - **Context:** Need a documented strategy for allocation and reclamation; a
   tracing GC is a large undertaking early on.
 - **Decision:** Use a **program-lifetime bump arena** in the C runtime. Every
@@ -572,7 +572,7 @@ a new number and references the old one. Keep entries short and factual.
   a variable, passed as an argument, returned from a call or placed in a
   collection, nor an arrow that captures a surrounding local. IR had no
   function type and no indirect call.
-- **Decision:** A function value is an arena-allocated NavaScript object: slot 0
+- **Decision:** A function value is a GC-allocated NavaScript object: slot 0
   holds the code pointer and the remaining slots hold captured bindings in
   sorted name order. `IrType::Function` maps to LLVM `ptr`; `Instruction::ClosureNew`
   allocates the object and `Instruction::CallIndirect` casts slot 0 to the
@@ -715,8 +715,8 @@ a new number and references the old one. Keep entries short and factual.
   with 4/4 wall-clock speedups above 1x and unchanged output; the Phase 7
   compatibility report stayed byte-identical. Escape analysis is deliberately
   local: slots shared across blocks or captured by closures remain future work.
-  Tagged values and conservative GC were delivered in Phase 8.1 (ADR-0034).
-  LLVM may unroll a loop and raise its instruction count while reducing
+  Tagged values and GC were delivered in Phase 8.1 (ADR-0034; the collector
+  was replaced by precise mark-sweep in ADR-0036). LLVM may unroll a loop and raise its instruction count while reducing
   runtime (`loops`), so wall-clock time is the decisive benchmark metric.
 
 ---
@@ -724,7 +724,7 @@ a new number and references the old one. Keep entries short and factual.
 ## ADR-0033 — Growable arena, reserved generated names and self-hosting builtins
 
 - **Date:** 2026-11-25
-- **Status:** Accepted (supersedes the fixed-arena part of ADR-0005)
+- **Status:** Accepted; allocation/reclamation superseded by ADR-0036 (reserved names and self-hosting builtins remain)
 - **Context:** The pre-bootstrap audit found that a fixed 16 MiB arena, no
   process arguments and no file I/O make it impossible to write the compiler
   driver in NavaScript. It also found that user `main` and generated
@@ -742,8 +742,9 @@ a new number and references the old one. Keep entries short and factual.
   and C signatures agree without implicit conversion at the call boundary.
 - **Consequences:** A compiler written in NavaScript can read source files,
   inspect argv, process text and write artifacts. This ADR grew the arena but
-  did not reclaim memory; ADR-0034 later added explicit conservative
-  collection. All generated names are now impossible to declare in user
+  did not reclaim memory; ADR-0034 added collection and ADR-0036 replaced it
+  with precise mark-sweep with automatic and explicit collection. All generated
+  names are now impossible to declare in user
   source, and IR emission is byte-reproducible. The fixes and remaining
   long-term gaps are recorded in `PROGRESS.md` and `COMPATIBILITY.md` §6.
 
@@ -752,7 +753,7 @@ a new number and references the old one. Keep entries short and factual.
 ## ADR-0034 — Tagged values, conservative GC and per-file diagnostics
 
 - **Date:** 2026-11-25
-- **Status:** Accepted
+- **Status:** Accepted (collector portion superseded by ADR-0036)
 - **Context:** Phase 8.1 closes the representation gaps found before the
   compiler rewrite: `any` and mixed unions need a common runtime layout,
   reclamation needs block boundaries and root discovery, and diagnostics need
@@ -762,16 +763,17 @@ a new number and references the old one. Keep entries short and factual.
   explicit builtins with checked tags; assignability requires both sides to be
   tagged. Unions with mixed runtime categories use the tagged representation,
   while nullable reference unions keep the pointer representation. Add a
-  conservative mark-sweep collector: every allocation carries a header, roots
-  come from the live stack range and AArch64 callee-saved registers, and
-  recycled blocks are re-linked into the live list for future marking.
-  `collect()` and `live_bytes()` are typed builtins. Add `SourceMap` so
+  mark-sweep collector: every allocation carries a header, roots come from the
+  live stack range and AArch64 callee-saved registers, and recycled blocks are
+  re-linked into the live list for future marking (the conservative collector
+  was later replaced by precise typed mark-sweep in ADR-0036). `collect()` and
+  `live_bytes()` are typed builtins. Add `SourceMap` so
   diagnostics map concatenated offsets back to originating files. All category
   decisions use `Type::runtime_category` in the dependency-free symbol leaf.
 - **Consequences:** A compiler written in NavaScript can use dynamic values and
-  explicit reclamation. Collection is conservative (false positives may retain
-  garbage) and AArch64-specific in its register scan; the arch-detection rule is
-  revisited when x86-64 bootstrap work begins. Per-file **name scoping** is not
+  reclamation. The original conservative collector was architecture-specific
+  and could retain false positives; ADR-0036 supersedes that design with
+  precise root frames and typed tracing. Per-file **name scoping** is not
   delivered by this ADR — imports still share one namespace.
 
 ---
@@ -802,6 +804,43 @@ a new number and references the old one. Keep entries short and factual.
   bytes is unsupported because NavaScript strings are NUL-terminated.
   `selfhost/lexer.ns` relies only on existing language features and does not
   depend on per-file name scoping.
+
+---
+
+## ADR-0036 — Precise mark-sweep GC and typed runtime layouts
+
+- **Date:** 2026-12-15
+- **Status:** Accepted (supersedes the collector portion of ADR-0034)
+- **Context:** The conservative collector scanned a stack address range and
+  hardcoded AArch64 callee-saved registers (`x19`–`x29`). That is
+  architecture-dependent, can retain garbage on false pointer matches, and
+  cannot safely distinguish pointer fields from raw payload bytes in tagged
+  aggregate layouts. It also required explicit `collect()` calls and split
+  headers from slots across allocations.
+- **Decision:** Replace it with a precise non-moving mark-sweep collector.
+  Every block carries a typed GC kind (`RAW`, `ARRAY`, `OBJECT`, `BOX`) and
+  layout metadata; arrays record whether slots hold pointers, objects carry a
+  static per-field pointer mask, closures exclude their raw code-pointer slot,
+  and boxes trace reference payloads. Compiled functions register root frames
+  of pointers to live pointer cells (parameters, pointer stack slots and
+  pointer SSA results) via `navascript_gc_push_frame`/`pop_frame`; runtime
+  globals use `navascript_gc_add_global_root`. A pointer-membership hash map
+  validates candidates so non-heap pointers in traced cells are ignored.
+  Collection runs on explicit `collect()` and automatically at allocation
+  safe points when bytes allocated since the last collection reach
+  `max(8 MiB, 2 * live_bytes)`. Blocks are 16-byte aligned and recycled via a
+  free list inside growable chunks; adjacent free blocks are coalesced during
+  sweep. Array/object headers and slots live inline in one block. Signed index
+  validation uses `navascript_number_index` across the full `int64_t` range,
+  with bounds checks and negative-relative slicing.
+- **Consequences:** Memory management no longer depends on stack scanning,
+  register conventions or pointer false positives; optimized and unoptimized
+  native builds are covered by explicit and automatic collection tests.
+  Runtime C functions that allocate more than one block must keep intermediate
+  values in registered root cells; current runtime functions allocate at most
+  one block per call path. Collection remains non-generational, non-moving and
+  stop-the-world, with no weak references or finalizers. Runtime allocation
+  failures remain fatal.
 
 ---
 

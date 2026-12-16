@@ -88,6 +88,19 @@ pub(super) fn require_type(
     Ok(())
 }
 
+/// Whether values of this type are traced heap or literal references. The
+/// primitive scalar types are never recorded in GC root frames.
+pub(super) fn is_gc_pointer(ty: &IrType) -> bool {
+    matches!(
+        ty,
+        IrType::String
+            | IrType::Array(_)
+            | IrType::Object(_)
+            | IrType::Function { .. }
+            | IrType::Dynamic
+    )
+}
+
 pub(super) fn llvm_type(ty: &IrType) -> Result<String, String> {
     match ty {
         IrType::Number => Ok("double".to_owned()),

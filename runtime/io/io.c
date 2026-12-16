@@ -1,6 +1,7 @@
 /* Standard-library builtins needed by a compiler written in NavaScript:
  * file I/O, process arguments, string helpers and array growth.
- * All buffers live in the program-lifetime arena (ADR-0005).
+ * All buffers are GC-managed raw blocks (ADR-0036); callers must keep their
+ * pointer arguments rooted while a runtime call can allocate.
  */
 #include "navascript_runtime.h"
 
@@ -12,6 +13,7 @@
 static int navascript_argc = 0;
 static char **navascript_argv = NULL;
 static NavaScriptArray *navascript_process_args = NULL;
+static int navascript_process_args_rooted = 0;
 
 void navascript_init_io(int argc, char **argv) {
     navascript_argc = argc;
@@ -36,9 +38,21 @@ char *navascript_read_file(const char *path) {
         navascript_runtime_error("read_file: cannot determine size");
     }
     rewind(file);
-    char *buffer = (char *)navascript_alloc((size_t)length + 1);
-    size_t read = fread(buffer, 1, (size_t)length, file);
+    size_t size = (size_t)length;
+    if (size == SIZE_MAX) {
+        fclose(file);
+        navascript_runtime_error("read_file: file too large");
+    }
+    char *buffer = (char *)navascript_alloc(size + 1);
+    size_t read = fread(buffer, 1, size, file);
+    int failed = ferror(file);
     fclose(file);
+    if (failed) {
+        navascript_runtime_error("read_file: read failed");
+    }
+    if (read != size) {
+        navascript_runtime_error("read_file: short read");
+    }
     buffer[read] = '\0';
     return buffer;
 }
@@ -56,13 +70,23 @@ void navascript_write_file(const char *path, const char *contents) {
         fclose(file);
         navascript_runtime_error("write_file: write failed");
     }
-    fclose(file);
+    if (fclose(file) != 0) {
+        navascript_runtime_error("write_file: close failed");
+    }
 }
 
 NavaScriptArray *navascript_get_argv(void) {
+    if (!navascript_process_args_rooted) {
+        navascript_gc_add_global_root(&navascript_process_args);
+        navascript_process_args_rooted = 1;
+    }
     if (navascript_process_args == NULL) {
-        int count = navascript_argc > 0 ? navascript_argc - 1 : 0;
-        navascript_process_args = navascript_array_new(count);
+        int count = 0;
+        if (navascript_argv != NULL && navascript_argc > 1) {
+            count = navascript_argc - 1;
+        }
+        NavaScriptArray *args = navascript_array_new(count, 1);
+        navascript_process_args = args;
         for (int index = 0; index < count; ++index) {
             navascript_array_set_ptr(
                 navascript_process_args, index, navascript_argv[index + 1]);
@@ -75,19 +99,27 @@ char *navascript_str_slice(const char *value, double start_value, double end_val
     if (value == NULL) {
         navascript_runtime_error("str_slice: null string");
     }
-    int64_t length = (int64_t)strlen(value);
+    size_t size = strlen(value);
+    if (size > (size_t)INT64_MAX) {
+        navascript_runtime_error("str_slice: string too large");
+    }
+    int64_t length = (int64_t)size;
     int64_t start = navascript_number_index(start_value);
     int64_t end = navascript_number_index(end_value);
     if (start < 0) {
         start += length;
     }
+    if (start < 0) {
+        start = 0;
+    } else if (start > length) {
+        start = length;
+    }
     if (end < 0) {
         end += length;
     }
-    if (start < 0) {
-        start = 0;
-    }
-    if (end > length) {
+    if (end < 0) {
+        end = 0;
+    } else if (end > length) {
         end = length;
     }
     if (end < start) {
@@ -95,7 +127,9 @@ char *navascript_str_slice(const char *value, double start_value, double end_val
     }
     size_t count = (size_t)(end - start);
     char *result = (char *)navascript_alloc(count + 1);
-    memcpy(result, value + start, count);
+    if (count > 0) {
+        memcpy(result, value + start, count);
+    }
     result[count] = '\0';
     return result;
 }
@@ -113,14 +147,15 @@ double navascript_str_char_code_at(const char *value, double index_value) {
         navascript_runtime_error("str_char_code_at: null string");
     }
     int64_t index = navascript_number_index(index_value);
-    if (index >= (int64_t)strlen(value)) {
+    size_t length = strlen(value);
+    if (index < 0 || (uint64_t)index >= (uint64_t)length) {
         return -1.0;
     }
     return (double)(unsigned char)value[index];
 }
 
 static NavaScriptArray *push_copy(NavaScriptArray *array, int64_t count) {
-    NavaScriptArray *result = navascript_array_new(count + 1);
+    NavaScriptArray *result = navascript_array_new(count + 1, 0);
     for (int64_t index = 0; index < count; ++index) {
         double number = navascript_array_get_f64(array, index);
         navascript_array_set_f64(result, index, number);
@@ -137,9 +172,12 @@ double navascript_str_compare(const char *left, const char *right) {
 }
 
 int64_t navascript_number_index(double value) {
-    if (!isfinite(value) || value != trunc(value) || value < 0.0
-        || value > (double)INT64_MAX) {
-        navascript_runtime_error("index must be a non-negative integer");
+    /* Check against ±2^63 explicitly: casting a double equal to 2^63 to
+     * int64_t is undefined behaviour even though (double)INT64_MAX rounds up
+     * to that value. */
+    if (!isfinite(value) || value != trunc(value)
+        || value < -9223372036854775808.0 || value >= 9223372036854775808.0) {
+        navascript_runtime_error("index must be a finite integer");
     }
     return (int64_t)value;
 }
@@ -149,6 +187,9 @@ NavaScriptArray *navascript_array_push_number(NavaScriptArray *array, double val
         navascript_runtime_error("array_push_number: null array");
     }
     int64_t count = navascript_array_length(array);
+    if (count < 0 || count == INT64_MAX) {
+        navascript_runtime_error("array too large");
+    }
     NavaScriptArray *result = push_copy(array, count);
     navascript_array_set_f64(result, count, value);
     return result;
@@ -159,7 +200,10 @@ NavaScriptArray *navascript_array_push_string(NavaScriptArray *array, const char
         navascript_runtime_error("array_push_string: null argument");
     }
     int64_t count = navascript_array_length(array);
-    NavaScriptArray *result = navascript_array_new(count + 1);
+    if (count < 0 || count == INT64_MAX) {
+        navascript_runtime_error("array too large");
+    }
+    NavaScriptArray *result = navascript_array_new(count + 1, 1);
     for (int64_t index = 0; index < count; ++index) {
         navascript_array_set_ptr(result, index, navascript_array_get_ptr(array, index));
     }
@@ -170,36 +214,41 @@ NavaScriptArray *navascript_array_push_string(NavaScriptArray *array, const char
 /* Tagged values for `any` and mixed unions (Phase 8.1). The tag is checked on
  * every unbox, so a wrong cast is a runtime error rather than a reinterpreted
  * pointer. */
+static NavaScriptValue *navascript_box_alloc(void) {
+    return (NavaScriptValue *)navascript_gc_alloc(
+        sizeof(NavaScriptValue), NAVASCRIPT_GC_BOX, NULL);
+}
+
 NavaScriptValue *navascript_box_number(double value) {
-    NavaScriptValue *boxed = (NavaScriptValue *)navascript_alloc(sizeof(NavaScriptValue));
+    NavaScriptValue *boxed = navascript_box_alloc();
     boxed->tag = 0;
     boxed->payload.number = value;
     return boxed;
 }
 
 NavaScriptValue *navascript_box_bigint(int64_t value) {
-    NavaScriptValue *boxed = (NavaScriptValue *)navascript_alloc(sizeof(NavaScriptValue));
+    NavaScriptValue *boxed = navascript_box_alloc();
     boxed->tag = 1;
     boxed->payload.bigint = value;
     return boxed;
 }
 
 NavaScriptValue *navascript_box_bool(int32_t value) {
-    NavaScriptValue *boxed = (NavaScriptValue *)navascript_alloc(sizeof(NavaScriptValue));
+    NavaScriptValue *boxed = navascript_box_alloc();
     boxed->tag = 2;
     boxed->payload.boolean = value;
     return boxed;
 }
 
 NavaScriptValue *navascript_box_string(const char *value) {
-    NavaScriptValue *boxed = (NavaScriptValue *)navascript_alloc(sizeof(NavaScriptValue));
+    NavaScriptValue *boxed = navascript_box_alloc();
     boxed->tag = 3;
     boxed->payload.ref = (void *)value;
     return boxed;
 }
 
 NavaScriptValue *navascript_box_null(void) {
-    NavaScriptValue *boxed = (NavaScriptValue *)navascript_alloc(sizeof(NavaScriptValue));
+    NavaScriptValue *boxed = navascript_box_alloc();
     boxed->tag = 5;
     boxed->payload.ref = NULL;
     return boxed;

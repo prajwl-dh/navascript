@@ -229,8 +229,8 @@ deferred by ADR-0015; they are not Phase 5 tasks.
 - Nontrivial applications run natively without Node.js.
 
 **Known limitations**
-- The arena allocator never reclaims memory during execution; a tracing
-  collector or reference counting is a later upgrade (ADR-0005).
+- The original arena allocator never reclaimed memory; it was superseded by
+  growable chunks (ADR-0033) and precise mark-sweep GC (ADR-0036).
 - Closures, function values and `throw`/`try` were deferred from Phase 5 to
   Phase 6 (ADR-0015). Closures and function values were delivered by ADR-0027;
   `throw`/`try`/`catch`/`finally` were delivered by ADR-0028. Runtime errors
@@ -389,9 +389,10 @@ deferred by ADR-0015; they are not Phase 5 tasks.
 - Optimizations not sacrificing correctness for benchmark numbers; a failing
   verifier discards the optimization rather than emitting bad IR.
 - "Efficient memory layout" is limited to eliminating non-escaping slots;
-  cross-block escape analysis, tagged unions and garbage collection are future
-  work (ADR-0005, ADR-0031). LLVM loop unrolling can increase instruction count
-  while reducing runtime; `loops` documents such a case.
+  cross-block escape analysis remains future work (ADR-0031), while tagged
+  unions and garbage collection were delivered in Phase 8.1 (ADR-0034/0036).
+  LLVM loop unrolling can increase instruction count while reducing runtime;
+  `loops` documents such a case.
 
 ---
 
@@ -404,8 +405,9 @@ deferred by ADR-0015; they are not Phase 5 tasks.
 - Per-file diagnostics: `SourceMap` attributes spans to the originating file.
 - Tagged values: `any` type, mixed unions, explicit boxing/unboxing builtins
   with runtime tag checks (ADR-0034).
-- Reclamation: conservative mark-sweep with an explicit `collect()` builtin and
-  recycled-block tracking (ADR-0034).
+- Reclamation: precise typed mark-sweep with automatic and explicit `collect()`
+  plus recycled-block free lists (ADR-0036, superseding the conservative
+  collector of ADR-0034).
 - File I/O, argv and string/array helpers landed in the pre-bootstrap audit.
 
 **Tests**
@@ -419,9 +421,9 @@ deferred by ADR-0015; they are not Phase 5 tasks.
 **Known limitations**
 - Per-file **name scoping** is not implemented: imports are still compiled into
   one namespace. Only diagnostic attribution is per-file.
-- Collection is explicit and conservative; false positives may retain garbage,
-  and collector correctness relies on scanning stack roots and AArch64
-  callee-saved registers.
+- Collection is precise, non-moving and stop-the-world with automatic
+  threshold collection and explicit `collect()`; it is not generational or
+  compacting and has no weak references or finalizers (ADR-0036).
 
 ---
 
@@ -456,7 +458,7 @@ deferred by ADR-0015; they are not Phase 5 tasks.
 **Prerequisites (completed 2026-11-25)**
 - The pre-bootstrap audit fixed provable bugs, added typed file I/O / argv /
   string and array builtins, and reserved generated names. Phase 8.1 added
-  tagged `any`/unions, conservative GC and per-file diagnostics.
+  tagged `any`/unions, precise GC and per-file diagnostics.
 
 **Known limitations**
 - Rust driver still required to invoke the compiler until Phase 10.

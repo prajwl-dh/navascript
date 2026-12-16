@@ -128,7 +128,7 @@ Executed-pass rate: 100.0% (19/19 executed cases).
 ### `lib_dt` — Full lib.d.ts surface
 
 - Expectation: skip (outcome: skip)
-- Reason: The standard library exposes console, strings, arrays, objects, bigint helpers, synchronous promises, file I/O, argv, tagged values and explicit collection; Array.prototype.map and the rest of lib.d.ts remain long-term work.
+- Reason: The standard library exposes console, strings, arrays, objects, bigint helpers, synchronous promises, file I/O, argv, tagged values and garbage collection; Array.prototype.map and the rest of lib.d.ts remain long-term work.
 
 ### `node_interop` — Node.js CommonJS interop
 

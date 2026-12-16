@@ -1,0 +1,3 @@
+let xs: number[] = [1, 2];
+let index: number = 1.5;
+console.log(xs[index]);

@@ -108,7 +108,10 @@ fn emits_runtime_calls_for_collections() {
     let ir = generate_source(
         "let xs: number[] = [1, 2]; console.log(xs[0]); let p = { x: 1 }; console.log(p.x);",
     );
-    assert!(ir.contains("call ptr @navascript_array_new(i64 2)"), "{ir}");
+    assert!(
+        ir.contains("call ptr @navascript_array_new(i64 2, i32 0)"),
+        "{ir}"
+    );
     assert!(ir.contains("call double @navascript_array_get_f64"), "{ir}");
     assert!(ir.contains("call ptr @navascript_object_new(i64 1"), "{ir}");
     assert!(
@@ -222,4 +225,139 @@ fn emits_indirect_calls_for_function_values() {
 fn emits_optional_calls_as_direct_calls() {
     let ir = generate_source("function f(x: number): number { return x; } console.log(f?.(1));");
     assert!(ir.contains("call double @navascript_f(double"), "{ir}");
+}
+
+#[test]
+fn emits_precise_root_frames_for_pointer_values() {
+    let ir = generate_source(
+        "function keep(s: string, n: number): string { let copy = s + \"!\"; collect(); return copy; } console.log(keep(\"hi\", 1));",
+    );
+    assert!(
+        ir.contains("call void @navascript_gc_push_frame(ptr %gc_cells, i64"),
+        "{ir}"
+    );
+    assert!(ir.contains("call void @navascript_gc_pop_frame()"), "{ir}");
+    assert!(ir.contains("%gcp0 = alloca ptr"), "{ir}");
+    assert!(ir.contains("store ptr %p0, ptr %gcp0"), "{ir}");
+    assert!(!ir.contains("%gcp1"), "{ir}");
+    assert!(ir.contains("store ptr %v"), "{ir}");
+}
+
+#[test]
+fn emits_typed_pointer_masks_for_objects_and_closures() {
+    let ir = generate_source(
+        "function make(prefix: string): () => string { let local: string = prefix + \"!\"; return (): string => local; } console.log(make(\"x\")());",
+    );
+    assert!(ir.contains("c\"__code\\00local\\00\""), "{ir}");
+    assert!(ir.contains("c\"\\00\\01\""), "{ir}");
+    assert!(ir.contains("c\"__value\\00\""), "{ir}");
+}
+
+#[test]
+fn emits_pointer_slot_flag_for_pointer_arrays() {
+    let ir = generate_source("let words: string[] = [\"a\"]; console.log(words[0]);");
+    assert!(
+        ir.contains("call ptr @navascript_array_new(i64 1, i32 1)"),
+        "{ir}"
+    );
+}
+
+#[test]
+fn roots_pointer_slots_and_pops_before_every_return() {
+    let ir = generate_source(
+        "function label(): string { let text = \"a\" + \"b\"; collect(); return text; } console.log(label());",
+    );
+    assert!(ir.contains("%s0 = alloca ptr"), "{ir}");
+    assert!(ir.contains("store ptr null, ptr %s0"), "{ir}");
+    assert!(ir.contains("store ptr %s0, ptr %gc_cell"), "{ir}");
+    let push = ir
+        .find("call void @navascript_gc_push_frame")
+        .expect("push_frame");
+    let pop = ir
+        .find("call void @navascript_gc_pop_frame()")
+        .expect("pop_frame");
+    let ret = ir.find("ret ptr %v").expect("return");
+    assert!(push < pop && pop < ret, "{ir}");
+}
+
+#[test]
+fn emits_scalar_array_flag_and_mixed_object_pointer_mask() {
+    let ir = generate_source(
+        "let numbers: number[] = [1]; let mixed = { text: \"a\", count: 1, ok: true }; console.log(numbers[0]); console.log(mixed.text);",
+    );
+    assert!(
+        ir.contains("call ptr @navascript_array_new(i64 1, i32 0)"),
+        "{ir}"
+    );
+    assert!(
+        ir.contains("[3 x i8] c\"\\00\\00\\01\""),
+        "expected pointer mask only for the string field: {ir}"
+    );
+}
+
+#[test]
+fn closure_flag_mask_traces_capture_slots_but_not_code() {
+    let ir = generate_source(
+        "function make(label: string, size: number): () => string { return (): string => { if (size > 0) { return label; } return \"none\"; }; } console.log(make(\"a\", 1)());",
+    );
+    assert!(ir.contains("c\"__code\\00label\\00size\\00\""), "{ir}");
+    assert!(
+        ir.contains("[3 x i8] c\"\\00\\01\\01\""),
+        "expected closure mask 0 (raw code pointer) and 1 for both capture cells: {ir}"
+    );
+    assert!(
+        ir.contains("define ptr @navascript___navascript_arrow_0(ptr %p0)"),
+        "{ir}"
+    );
+    assert!(
+        ir.contains("store ptr %p0, ptr %gcp0"),
+        "closure environment parameter must be rooted: {ir}"
+    );
+}
+
+#[test]
+fn scalar_only_functions_do_not_push_root_frames() {
+    let ir = generate_source(
+        "function add(a: number, b: number): number { return a + b; } console.log(add(1, 2));",
+    );
+    for chunk in ir.split("define ").skip(1) {
+        assert!(
+            !chunk.contains("navascript_gc_push_frame"),
+            "scalar function must not register GC roots: {chunk}"
+        );
+    }
+}
+
+#[test]
+fn every_return_pops_the_root_frame() {
+    let ir = generate_source(
+        "function choose(flag: boolean, a: string, b: string): string { if (flag) { collect(); return a; } return b; } function make(prefix: string): () => string { return (): string => { if (prefix.length > 0) { return prefix; } return \"none\"; }; } console.log(choose(true, \"x\", \"y\")); console.log(make(\"p\")());",
+    );
+    let mut rooted_functions = 0;
+    for chunk in ir.split("define ").skip(1) {
+        if !chunk.contains("navascript_gc_push_frame") {
+            continue;
+        }
+        rooted_functions += 1;
+        let lines: Vec<&str> = chunk.lines().map(str::trim).collect();
+        let returns: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.starts_with("ret "))
+            .map(|(index, _)| index)
+            .collect();
+        assert!(!returns.is_empty(), "{chunk}");
+        let pops = lines
+            .iter()
+            .filter(|line| **line == "call void @navascript_gc_pop_frame()")
+            .count();
+        assert_eq!(pops, returns.len(), "mismatched root pops: {chunk}");
+        for index in returns {
+            assert!(
+                index > 0 && lines[index - 1] == "call void @navascript_gc_pop_frame()",
+                "return without preceding root pop: {chunk}"
+            );
+        }
+    }
+    assert!(rooted_functions >= 3, "expected rooted functions: {ir}");
 }

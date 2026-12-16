@@ -6,9 +6,10 @@ TypeScript. A feature is only marked supported when a test proves it.
 **Legend:** `[x]` supported + tested · `[~]` partial · `[ ]` not started ·
 `[-]` intentionally unsupported / divergent (with note)
 
-Last updated: 2026-11-25 — Phases 0–8 and Phase 8.1 are complete. Phase 7
+Last updated: 2026-12-15 — Phases 0–8 and Phase 8.1 are complete. Phase 7
 measured the matrix below against `tsc` + Node; Phase 8 measured speedups;
-Phase 8.1 added tagged `any`/unions, conservative GC and per-file diagnostics.
+Phase 8.1 added tagged `any`/unions and per-file diagnostics, and the runtime
+now uses precise typed GC with automatic and explicit collection (ADR-0036).
 Syntax, type-system, IR, codegen and native-execution entries are implemented
 and tested. The runtime provides strings, arrays, objects, closure environments
 and fatal error reporting; Phase 6 has delivered loops with
@@ -88,7 +89,7 @@ expansion items are delivered.
 | Async/await | [~] | `tests/driver/native.rs`, `examples/async_await.ns` | Phase 6; `async function` and `await` run natively with synchronous promise values (ADR-0029) |
 | Exceptions | [~] | `tests/driver/native.rs`, `examples/exceptions.ns` | Phase 6; same-function `throw`/`try`/`catch`/`finally` run natively without a runtime ABI (ADR-0028); runtime bounds/field errors are still fatal |
 | `console.log` | [~] | `tests/driver/native.rs` | numbers, booleans, strings and bigints print natively; object/array values are not meaningfully supported (raw bytes printed); no structured console representation is scheduled |
-| Memory management | [~] | `examples/gc.ns`, `tests/driver/native.rs` | conservative mark-sweep via `collect()` with block headers and root scanning; explicit, may retain garbage (ADR-0034) |
+| Memory management | [x] | `examples/gc.ns`, `examples/gc_pressure.ns`, `examples/gc_stress.ns`, `tests/runtime/runtime_test.c`, `tests/driver/native.rs` | precise non-moving mark-sweep with typed tracing and root frames; automatic at allocation pressure plus explicit `collect()`; debug and `--release` tested (ADR-0036) |
 | File I/O and process arguments | [x] | `examples/self_host_stdlib.ns`, `tests/driver/native.rs` | typed `read_file`, `write_file`, `get_argv` builtins (ADR-0033) |
 | Array growth helpers | [x] | `examples/self_host_stdlib.ns` | `array_push_number`, `array_push_string` return a new array |
 
@@ -136,7 +137,7 @@ the measured outcomes are linked from `docs/COMPATIBILITY_REPORT.md`:
 | `strictFunctionTypes` parameter contravariance | function parameters are checked covariantly | deferred |
 | Mixed string/number `+` coercion | supported via runtime number-to-string conversion; full JS coercion rules still differ | long-term |
 | Indirect call signatures | calls through function values cast the code pointer to the statically known signature; a mismatched function type is diagnosed by the checker, not converted at runtime | Phase 6 (documented) |
-| Garbage collection | conservative mark-sweep is explicit (`collect()`), not automatic or generational (ADR-0034) | incremental/automatic collection |
+| Generational/compacting GC | precise non-moving mark-sweep with automatic and explicit collection; no generations, compaction, weak references or finalizers (ADR-0036) | future phase |
 | String concatenation with objects/functions | diagnosed instead of lowering a pointer through number-to-string coercion | documented |
 | Automatic coercion for `any` / unions | values must be explicitly boxed and unboxed; no narrowing from tag tests | future phase |
 | Per-file module namespaces / name scoping | imports are concatenated into one program, so names are module-wide (ADR-0026/0034) | future phase |

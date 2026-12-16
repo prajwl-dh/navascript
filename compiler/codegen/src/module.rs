@@ -7,8 +7,11 @@ use navascript_ir::{Instruction, IrFunction, IrModule, IrType, Terminator, Value
 
 use super::CodegenError;
 use super::instructions::emit_instruction;
-use super::runtime::{RUNTIME_DECLS, encode_field_names, escape_llvm_string, llvm_string_bytes};
-use super::types::{closure_fields, llvm_type, llvm_value, value_types};
+use super::runtime::{
+    RUNTIME_DECLS, encode_closure_flags, encode_field_names, encode_pointer_flags,
+    escape_llvm_string, llvm_string_bytes,
+};
+use super::types::{closure_fields, is_gc_pointer, llvm_type, llvm_value, value_types};
 
 /// LLVM symbol for an IR function. A user-defined `main` gets a distinct
 /// symbol from the process-entry shim (`navascript_main`).
@@ -19,6 +22,14 @@ pub(super) fn function_symbol(name: &str) -> String {
         format!("navascript_{name}")
     }
 }
+
+#[derive(Clone)]
+pub(super) struct ObjectLayout {
+    pub(super) names: String,
+    pub(super) flags: String,
+}
+
+pub(super) type ObjectGlobals = BTreeMap<(String, String), ObjectLayout>;
 
 pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<String, CodegenError> {
     let mut out = String::new();
@@ -41,36 +52,66 @@ pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<Stri
         let _ = writeln!(out);
     }
 
-    // Object field-name tables are module-level constants; collect them before
-    // emitting any function body.
-    let mut encoded_names = BTreeSet::new();
+    // Object and closure field-name tables plus per-field pointer masks are
+    // module-level constants; collect every distinct layout before emitting
+    // function bodies.
+    let mut layouts: BTreeSet<(String, String)> = BTreeSet::new();
     for function in &module.functions {
         for block in &function.blocks {
             for instruction in &block.instructions {
-                let fields: Vec<(String, IrType)> = match instruction {
-                    Instruction::ObjectNew { fields, .. } => fields.clone(),
+                match instruction {
+                    Instruction::ObjectNew { fields, .. } => {
+                        layouts.insert((encode_field_names(fields), encode_pointer_flags(fields)));
+                    }
                     Instruction::ClosureNew {
                         fn_ty, captures, ..
-                    } => closure_fields(fn_ty, captures),
-                    _ => continue,
-                };
-                let encoded = encode_field_names(&fields);
-                encoded_names.insert(encoded);
+                    } => {
+                        let fields = closure_fields(fn_ty, captures);
+                        layouts
+                            .insert((encode_field_names(&fields), encode_closure_flags(captures)));
+                    }
+                    _ => {}
+                }
             }
         }
     }
     // Sorted insertion order makes the emitted IR byte-identical regardless
     // of hash-map iteration order (ADR-0032).
-    let object_globals: BTreeMap<String, String> = encoded_names
+    let object_globals: ObjectGlobals = layouts
         .into_iter()
         .enumerate()
-        .map(|(index, encoded)| (encoded, format!("@obj_names_{index}")))
+        .map(|(index, (names, flags))| {
+            (
+                (names.clone(), flags.clone()),
+                ObjectLayout {
+                    names: format!("@obj_names_{index}"),
+                    flags: format!("@obj_flags_{index}"),
+                },
+            )
+        })
         .collect();
-    for (encoded, name) in &object_globals {
-        let byte_len = llvm_string_bytes(encoded);
+    for layout in object_globals.values() {
+        let names_key = object_globals
+            .iter()
+            .find(|(_, value)| value.names == layout.names)
+            .map(|((names, _), _)| names)
+            .expect("layout exists");
+        let flags_key = object_globals
+            .iter()
+            .find(|(_, value)| value.flags == layout.flags)
+            .map(|((_, flags), _)| flags)
+            .expect("layout exists");
+        let names_len = llvm_string_bytes(names_key);
+        let flags_len = llvm_string_bytes(flags_key);
         let _ = writeln!(
             out,
-            "{name} = private unnamed_addr constant [{byte_len} x i8] c\"{encoded}\""
+            "{} = private unnamed_addr constant [{names_len} x i8] c\"{names_key}\"",
+            layout.names
+        );
+        let _ = writeln!(
+            out,
+            "{} = private unnamed_addr constant [{flags_len} x i8] c\"{flags_key}\"",
+            layout.flags
         );
     }
     if !object_globals.is_empty() {
@@ -103,7 +144,7 @@ pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<Stri
 pub(super) fn emit_function(
     function: &IrFunction,
     types: &HashMap<ValueId, IrType>,
-    object_globals: &BTreeMap<String, String>,
+    object_globals: &ObjectGlobals,
     out: &mut String,
 ) -> Result<(), CodegenError> {
     let ret_ty = llvm_type(&function.return_ty).map_err(|message| CodegenError { message })?;
@@ -124,16 +165,105 @@ pub(super) fn emit_function(
         function_symbol(&function.name)
     );
 
+    // Stack slots are all hoisted to the entry block so the GC root frame can
+    // be registered before the first instruction runs.
+    let mut allocs: Vec<(u32, IrType)> = Vec::new();
+    for block in &function.blocks {
+        for instruction in &block.instructions {
+            if let Instruction::Alloc { slot, ty } = instruction {
+                allocs.push((*slot, ty.clone()));
+            }
+        }
+    }
+
+    let mut root_cells: Vec<String> = Vec::new();
+    for (slot, ty) in &allocs {
+        if is_gc_pointer(ty) {
+            root_cells.push(format!("%s{slot}"));
+        }
+    }
+    for (index, param) in function.params.iter().enumerate() {
+        if is_gc_pointer(&param.ty) {
+            root_cells.push(format!("%gcp{index}"));
+        }
+    }
+    for block in &function.blocks {
+        for instruction in &block.instructions {
+            if let Some(result) = instruction.result() {
+                if is_gc_pointer(&instruction.result_type()) {
+                    root_cells.push(format!("%gcr{result}"));
+                }
+            }
+        }
+    }
+
     for block in &function.blocks {
         let _ = writeln!(out, "bb{}:", block.id);
+        if block.id == function.entry {
+            for (slot, ty) in &allocs {
+                let llvm = llvm_type(ty).map_err(|message| CodegenError { message })?;
+                let _ = writeln!(out, "  %s{slot} = alloca {llvm}");
+            }
+            for (slot, ty) in &allocs {
+                if is_gc_pointer(ty) {
+                    let _ = writeln!(out, "  store ptr null, ptr %s{slot}");
+                }
+            }
+            for (index, param) in function.params.iter().enumerate() {
+                if is_gc_pointer(&param.ty) {
+                    let _ = writeln!(out, "  %gcp{index} = alloca ptr");
+                    let _ = writeln!(out, "  store ptr null, ptr %gcp{index}");
+                    let _ = writeln!(out, "  store ptr %p{index}, ptr %gcp{index}");
+                }
+            }
+            for block in &function.blocks {
+                for instruction in &block.instructions {
+                    if let Some(result) = instruction.result() {
+                        if is_gc_pointer(&instruction.result_type()) {
+                            let _ = writeln!(out, "  %gcr{result} = alloca ptr");
+                            let _ = writeln!(out, "  store ptr null, ptr %gcr{result}");
+                        }
+                    }
+                }
+            }
+            if !root_cells.is_empty() {
+                let count = root_cells.len();
+                let _ = writeln!(out, "  %gc_cells = alloca [{count} x ptr]");
+                for (index, cell) in root_cells.iter().enumerate() {
+                    let _ = writeln!(
+                        out,
+                        "  %gc_cell{index} = getelementptr [{count} x ptr], ptr %gc_cells, i64 0, i64 {index}"
+                    );
+                    let _ = writeln!(out, "  store ptr {cell}, ptr %gc_cell{index}");
+                }
+                let _ = writeln!(
+                    out,
+                    "  call void @navascript_gc_push_frame(ptr %gc_cells, i64 {count})"
+                );
+            }
+        }
         for instruction in &block.instructions {
+            if matches!(instruction, Instruction::Alloc { .. }) {
+                continue;
+            }
             emit_instruction(instruction, types, object_globals, out)?;
+            if let Some(result) = instruction.result() {
+                if is_gc_pointer(&instruction.result_type()) {
+                    let _ = writeln!(out, "  store ptr %v{result}, ptr %gcr{result}");
+                }
+            }
         }
         match &block.terminator {
             Some(Terminator::Return(None)) => {
+                if !root_cells.is_empty() {
+                    let _ = writeln!(out, "  call void @navascript_gc_pop_frame()");
+                }
                 let _ = writeln!(out, "  ret void");
             }
             Some(Terminator::Return(Some(value))) => {
+                if !root_cells.is_empty() {
+                    let _ = writeln!(out, "  call void @navascript_gc_pop_frame()");
+                }
                 let _ = writeln!(out, "  ret {} {}", ret_ty, llvm_value(value));
             }
             Some(Terminator::Br(target)) => {

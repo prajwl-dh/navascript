@@ -1,20 +1,22 @@
 //! Instruction-level LLVM IR emission.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::fmt::Write;
 
 use navascript_ir::{BinaryOp, Instruction, IrType, UnaryOp, Value, ValueId};
 
 use super::CodegenError;
-use super::module::function_symbol;
-use super::runtime::encode_field_names;
-use super::types::{bool_to_i32, closure_fields, index_arg, llvm_type, llvm_value, require_type};
-use super::types::{slot_suffix, value_type};
+use super::module::{ObjectGlobals, function_symbol};
+use super::runtime::{encode_closure_flags, encode_field_names, encode_pointer_flags};
+use super::types::{
+    bool_to_i32, closure_fields, index_arg, is_gc_pointer, llvm_type, llvm_value, require_type,
+    slot_suffix, value_type,
+};
 
 pub(super) fn emit_instruction(
     instruction: &Instruction,
     types: &HashMap<ValueId, IrType>,
-    object_globals: &BTreeMap<String, String>,
+    object_globals: &ObjectGlobals,
     out: &mut String,
 ) -> Result<(), CodegenError> {
     match instruction {
@@ -355,10 +357,15 @@ pub(super) fn emit_instruction(
                 llvm_value(value)
             );
         }
-        Instruction::ArrayNew { result, length, .. } => {
+        Instruction::ArrayNew {
+            result,
+            element_ty,
+            length,
+        } => {
+            let pointer_slots = if is_gc_pointer(element_ty) { 1 } else { 0 };
             let _ = writeln!(
                 out,
-                "  %v{result} = call ptr @navascript_array_new(i64 {length})"
+                "  %v{result} = call ptr @navascript_array_new(i64 {length}, i32 {pointer_slots})"
             );
         }
         Instruction::ArrayGet {
@@ -425,13 +432,18 @@ pub(super) fn emit_instruction(
         }
         Instruction::ObjectNew { result, fields } => {
             let encoded = encode_field_names(fields);
-            let names_global = object_globals.get(&encoded).ok_or_else(|| CodegenError {
-                message: "missing object field-name global".to_owned(),
-            })?;
+            let flags_encoded = encode_pointer_flags(fields);
+            let layout = object_globals
+                .get(&(encoded, flags_encoded))
+                .ok_or_else(|| CodegenError {
+                    message: "missing object field layout global".to_owned(),
+                })?;
             let _ = writeln!(
                 out,
-                "  %v{result} = call ptr @navascript_object_new(i64 {}, ptr {names_global})",
-                fields.len()
+                "  %v{result} = call ptr @navascript_object_new(i64 {}, ptr {}, ptr {})",
+                fields.len(),
+                layout.names,
+                layout.flags
             );
         }
         Instruction::ObjectGet {
@@ -497,13 +509,18 @@ pub(super) fn emit_instruction(
         } => {
             let fields = closure_fields(fn_ty, captures);
             let encoded = encode_field_names(&fields);
-            let names_global = object_globals.get(&encoded).ok_or_else(|| CodegenError {
-                message: "missing object field-name global for closure".to_owned(),
-            })?;
+            let flags_encoded = encode_closure_flags(captures);
+            let layout = object_globals
+                .get(&(encoded, flags_encoded))
+                .ok_or_else(|| CodegenError {
+                    message: "missing closure field layout global".to_owned(),
+                })?;
             let _ = writeln!(
                 out,
-                "  %v{result} = call ptr @navascript_object_new(i64 {}, ptr {names_global})",
-                fields.len()
+                "  %v{result} = call ptr @navascript_object_new(i64 {}, ptr {}, ptr {})",
+                fields.len(),
+                layout.names,
+                layout.flags
             );
             let _ = writeln!(
                 out,
