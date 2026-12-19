@@ -205,8 +205,8 @@ impl<'a> Checker<'a> {
     }
 
     /// Check a `switch`: case tests must be comparable with the discriminant
-    /// (strict equality), and all clause bodies share one lexical scope as
-    /// in JavaScript. Equality narrowing of the discriminant inside a
+    /// (strict equality), and all clause bodies share one lexical scope.
+    /// Equality narrowing of the discriminant inside a
     /// matched clause is not performed.
     pub(super) fn check_switch(&mut self, stmt: &SwitchStmt, expected_ret: Option<&Type>) {
         let disc_ty = resolve_named_type(&self.infer_expr(&stmt.discriminant), &self.aliases);

@@ -1,6 +1,6 @@
 """Harness logic for the compatibility corpus.
 
-This module is the testable seam behind the ``scripts/compat.py`` CLI: case
+This module is the testable seam behind the command-line facade: case
 discovery, tool execution and classification. Report rendering lives in
 ``compat_report``; neither module writes files or parses command-line flags.
 """
@@ -32,7 +32,7 @@ class Case:
     expect: str
     reason: str
     directory: Path
-    # Non-match cases pin the reference output and, where relevant, the exact
+    # Non-match cases pin the expected output and, where relevant, the exact
     # NavaScript output or failure mode. Without these a crash would count as
     # the declared divergence.
     reference_output: str | None = None
@@ -162,7 +162,7 @@ def run(command: list[str], cwd: Path | None = None, timeout: int = 120) -> Resu
 
 
 def run_reference(case: Case, workdir: Path) -> Result:
-    """Compile with tsc, then execute the emitted JavaScript with Node."""
+    """Compile with the external compiler, then execute the emitted code."""
 
     js_dir = workdir / "reference"
     js_dir.mkdir(parents=True, exist_ok=True)
@@ -182,10 +182,10 @@ def run_reference(case: Case, workdir: Path) -> Result:
     )
     if not tsc.ran:
         return tsc
-    # tsc reports type errors through its exit status but still emits JavaScript
-    # by default. The reference is the *runtime* behaviour of that JavaScript;
-    # only a case with no emitted file is genuinely blocked. The `type_error`
-    # case records this deliberate choice.
+    # The external compiler reports type errors through its exit status but
+    # still emits code by default. The measured behaviour is the *runtime*
+    # behaviour of that code; only a case with no emitted file is genuinely
+    # blocked. The `type_error` case records this deliberate choice.
     emitted = js_dir / "program.js"
     if not emitted.is_file():
         return tsc
@@ -226,7 +226,7 @@ def classify(case: Case, reference: Result, actual: Result) -> str:
 def matches_details(case: Case, reference: Result, actual: Result) -> bool:
     """Check that a divergence is the one the manifest declares.
 
-    Known-difference cases pin what Node prints and, where the divergence is a
+    Known-difference cases pin the expected output and, where the divergence is a
     diagnosed construct, that the NavaScript build fails; where it changes an
     output, the exact expected output can be pinned too. An arbitrary crash or
     wrong output therefore cannot satisfy a declared divergence.

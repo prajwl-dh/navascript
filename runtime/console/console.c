@@ -103,7 +103,7 @@ static void sink_write_json_string(PrintSink *sink, const char *text) {
 /*
  * `console.log` on arrays, objects, function values and tagged `any` values
  * goes through one descriptor-driven printer. The descriptor is a static
- * string emitted by codegen (see `type_descriptor` in the codegen crate):
+ * string emitted by codegen:
  *
  *   n number   g bigint   b boolean   s string   f function   ? dynamic
  *   a<element> array
@@ -498,9 +498,9 @@ void navascript_console_log_value(void *value, const char *descriptor) {
 }
 
 /* JSON.stringify: compact JSON text for a typed value. Function and
- * undefined values become `null` (JavaScript returns `undefined` for a
- * top-level undefined/function — a deliberate divergence), circular
- * structures and over-deep nesting are fatal runtime errors. */
+ * undefined values become `null` here, including at the top level — a
+ * deliberate divergence. Circular structures and over-deep nesting are
+ * fatal runtime errors. */
 char *navascript_json_stringify(void *value, const char *descriptor) {
     PrintSink sink = {NULL, NULL, 0, 0, 0, 1};
     print_typed_value(&sink, value, descriptor);

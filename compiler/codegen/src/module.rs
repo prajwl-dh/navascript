@@ -15,7 +15,7 @@ use super::types::{
     closure_fields, is_gc_pointer, llvm_type, llvm_value, type_descriptor, value_type, value_types,
 };
 
-/// LLVM symbol for an IR function. A user-defined `main` gets a distinct
+/// Backend symbol for an IR function. A user-defined `main` gets a distinct
 /// symbol from the process-entry shim (`navascript_main`).
 pub(super) fn function_symbol(name: &str) -> String {
     if name == "main" {
@@ -147,7 +147,7 @@ pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<Stri
 
     for function in &module.functions {
         // ValueIds are per-function: each function needs its own type map, or
-        // ID collisions would give call arguments the wrong LLVM type.
+        // ID collisions would give call arguments the wrong backend type.
         let types = value_types(function);
         emit_function(function, &types, &globals, &mut out)?;
     }

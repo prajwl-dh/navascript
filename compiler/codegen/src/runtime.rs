@@ -1,4 +1,4 @@
-//! Runtime source bundle and LLVM declarations.
+//! Runtime source bundle and backend declarations.
 
 use std::fmt::Write;
 
@@ -230,7 +230,7 @@ pub(super) fn escape_llvm_string(text: &str) -> String {
     out
 }
 
-/// Generate textual LLVM IR for a verified NavaScript module.
+/// Byte length of an encoded backend string literal.
 pub(super) fn llvm_string_bytes(encoded: &str) -> usize {
     let chars: Vec<char> = encoded.chars().collect();
     let mut index = 0;

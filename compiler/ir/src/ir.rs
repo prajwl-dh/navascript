@@ -108,7 +108,7 @@ pub enum Instruction {
         result: ValueId,
         value: Value,
     },
-    /// JavaScript-style truthiness conversion for non-boolean conditions.
+    /// Truthiness conversion for non-boolean conditions.
     ToBool {
         result: ValueId,
         value: Value,
@@ -121,7 +121,7 @@ pub enum Instruction {
         args: Vec<Value>,
     },
     /// Call through a first-class function value. `fn_ty` records the static
-    /// signature so the backend can cast the code pointer to the right LLVM
+    /// signature so the backend can cast the code pointer to the right backend
     /// function type; the closure object itself is passed as a hidden first
     /// argument carrying captured variables.
     CallIndirect {

@@ -1,6 +1,6 @@
 [package]
 name = "navascript-codegen"
-description = "NavaScript LLVM backend and native code generation"
+description = "NavaScript backend and native code generation"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

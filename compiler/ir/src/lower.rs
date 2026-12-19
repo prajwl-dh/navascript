@@ -12,8 +12,7 @@ use super::builder::FunctionBuilder;
 use super::closure_names::{captures_in_block, captures_in_items};
 use super::ir::{GlobalId, IrGlobal, IrModule, IrParam, IrType, Terminator, Value};
 
-/// The result of lowering: an owned module plus diagnostics in the same shape
-/// as every earlier front-end phase.
+/// The result of lowering: an owned module plus diagnostics in the shared shape.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LowerOutput {
     pub module: IrModule,

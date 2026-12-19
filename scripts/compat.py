@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI façade for the reproducible TypeScript/NavaScript compatibility runner.
+"""CLI façade for the reproducible NavaScript compatibility runner.
 
 All discovery, execution and classification logic lives in ``compat_core``;
 this file only parses arguments, calls ``build_report`` and writes or checks

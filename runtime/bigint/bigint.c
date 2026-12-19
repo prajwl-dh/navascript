@@ -1,6 +1,6 @@
 /* Bigint helpers: checked integer division, modulo and exponentiation.
  * NavaScript stores bigints as signed 64-bit integers today. `+`, `-` and `*`
- * follow LLVM i64 semantics (they wrap on overflow); these helpers diagnose
+ * follow wrapping 64-bit semantics (they wrap on overflow); these helpers diagnose
  * zero divisors, negative exponents and overflowing powers. */
 #include "navascript_runtime.h"
 

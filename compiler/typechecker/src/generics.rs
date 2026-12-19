@@ -131,8 +131,7 @@ impl Checker<'_> {
         span: Span,
     ) -> Type {
         // Overloaded functions resolve against their declared signatures in
-        // source order; the implementation signature is not callable
-        // directly (as in TypeScript).
+        // source order; the implementation signature is not callable directly.
         if let Some(name) = callee_name {
             if let Some(signatures) = self.overloads.get(name).cloned() {
                 if !type_args.is_empty() {

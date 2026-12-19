@@ -40,7 +40,7 @@ impl<'a> Parser<'a> {
             TokenKind::Type => ItemKind::TypeAlias(self.parse_type_alias()?),
             TokenKind::Interface => ItemKind::Interface(self.parse_interface()?),
             // Ordinary statements are also legal at program scope (they run
-            // in the synthetic entry function), exactly as in TypeScript.
+            // in the synthetic entry function).
             TokenKind::If
             | TokenKind::While
             | TokenKind::Do
@@ -241,7 +241,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Parse a property name after `.`/`?.` or in an object literal. Reserved
-    /// words are legal property names in JavaScript (`p.catch`, `{ catch: 1 }`).
+    /// words are legal property names (`p.catch`, `{ catch: 1 }`).
     pub(super) fn parse_property_name(&mut self) -> Option<Ident> {
         let token = match self.kind() {
             TokenKind::Ident

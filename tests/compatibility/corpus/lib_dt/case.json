@@ -1,7 +1,7 @@
 {
   "id": "lib_dt",
-  "title": "Full lib.d.ts surface",
+  "title": "Full standard library surface",
   "category": "stdlib",
   "expect": "skip",
-  "reason": "The standard library exposes console, strings, arrays, objects, bigint helpers, synchronous promises, file I/O, argv, tagged values and garbage collection; the rest of the lib.d.ts surface is not implemented."
+  "reason": "The standard library exposes console, strings, arrays, objects, bigint helpers, synchronous promises, file I/O, argv, tagged values and garbage collection; the rest of the standard library surface is not implemented."
 }

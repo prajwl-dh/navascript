@@ -1,7 +1,7 @@
 {
   "id": "d_ts_resolution",
-  "title": ".d.ts and package resolution",
+  "title": "Declaration files and package resolution",
   "category": "modules",
   "expect": "skip",
-  "reason": "Only relative .ns (or extensionless) specifiers are resolved from the entry file; .d.ts and package resolution are not supported."
+  "reason": "Only relative .ns (or extensionless) specifiers are resolved from the entry file; declaration files and package resolution are not supported."
 }

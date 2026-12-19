@@ -554,7 +554,7 @@ impl<'a> Checker<'a> {
     }
 
     /// `Promise.resolve(v)` / `Promise.resolve()`: adopts `v`'s type (or
-    /// flattens an existing promise, as in JavaScript).
+    /// flattens an existing promise).
     fn infer_promise_resolve(&mut self, args: &[Expr], span: Span) -> Type {
         if args.len() > 1 {
             self.error(
@@ -581,7 +581,7 @@ impl<'a> Checker<'a> {
     /// `p.then(cb)` / `p.catch(cb)` on a promise of `inner`. Promises here
     /// never reject, so `catch` passes `p` through unchanged (the callback
     /// is type-checked but not called); `then` unwraps one promise level
-    /// from the callback's return, matching JavaScript flattening.
+    /// from the callback's return (flattening).
     fn infer_promise_method(
         &mut self,
         property: &str,

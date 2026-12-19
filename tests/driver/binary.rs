@@ -1,7 +1,7 @@
 //! Integration tests that exercise the real `navascript` binary.
 //!
 //! The binary is the driver's external interface, so behaviour is asserted
-//! here; only pure parse-result assertions stay in `tests/driver/cli.rs`.
+//! here; only pure parse-result assertions stay in the CLI argument tests.
 
 use std::process::{Command, Output};
 
@@ -171,7 +171,7 @@ fn build_produces_a_native_executable() {
         .args(["build", source, "-o"])
         .arg(&output)
         .output()
-        .expect("run navascript build examples/fibonacci.ns"));
+        .expect("run navascript build on the fibonacci example"));
     assert!(text.contains("built"), "{text}");
     assert!(output.is_file(), "expected a native executable");
     let _ = std::fs::remove_file(output);
@@ -184,7 +184,7 @@ fn build_reports_diagnostics_for_a_broken_file() {
         navascript()
             .args(["build", source])
             .output()
-            .expect("run navascript build examples/bad_syntax.ns"),
+            .expect("run navascript build on the bad-syntax example"),
     );
     assert!(text.contains("error:"), "{text}");
     assert!(text.contains("1:14"), "{text}");
@@ -198,7 +198,7 @@ fn build_reports_type_errors() {
         navascript()
             .args(["build", source])
             .output()
-            .expect("run navascript build examples/type_error.ns"),
+            .expect("run navascript build on the type-error example"),
     );
     assert!(text.contains("cannot assign"), "{text}");
     assert!(text.contains("number"), "{text}");

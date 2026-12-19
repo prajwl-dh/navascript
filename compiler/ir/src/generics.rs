@@ -40,7 +40,7 @@ fn type_key(ty: &IrType) -> String {
     }
 }
 
-/// Build a stable, structure-sensitive LLVM name for a monomorphization. If a
+/// Build a stable, structure-sensitive backend name for a monomorphization. If a
 /// user function already claimed the name, append a numeric suffix.
 pub(super) fn mangle(base: &str, args: &[IrType], taken: &dyn Fn(&str) -> bool) -> String {
     let stem = if args.is_empty() {

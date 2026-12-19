@@ -1,4 +1,4 @@
-/* Unit tests for the C runtime. Compiled and run by tests/runtime/runtime.rs. */
+/* Unit tests for the C runtime. Compiled and run by the runtime test harness. */
 #include "navascript_runtime.h"
 
 #include <assert.h>
@@ -43,7 +43,7 @@ int navascript_runtime_test_main(void) {
     assert(strcmp(navascript_number_to_string(INFINITY), "Infinity") == 0);
     assert(strcmp(navascript_number_to_string(-INFINITY), "-Infinity") == 0);
 
-    /* JavaScript Number#toString layout: shortest round-trip decimal, with
+    /* Number formatting layout: shortest round-trip decimal, with
      * positional form in [1e-6, 1e21) and scientific form (no leading zero
      * in the exponent) outside it. */
     assert(strcmp(navascript_number_to_string(0.1 + 0.2), "0.30000000000000004") == 0);

@@ -1,4 +1,4 @@
-// `navascript build examples/modules.ns` resolves the import graph from this file.
+// Building this file resolves its import graph.
 import { double, SCALE } from "./math.ns";
 
 console.log(double(21));

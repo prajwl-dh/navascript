@@ -1,6 +1,6 @@
 // Array methods. `push` and `reverse` return new arrays (the original is
 // unchanged) because NavaScript arrays are fixed-length — the one place the
-// semantics deliberately differ from JavaScript's mutating versions.
+// semantics deliberately differ from the usual mutating versions.
 let xs: number[] = [3, 1, 2];
 console.log(xs.includes(1));
 console.log(xs.indexOf(2));

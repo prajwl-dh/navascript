@@ -1,4 +1,4 @@
-//! Instruction-level LLVM IR emission.
+//! Instruction-level backend IR emission.
 
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -284,7 +284,7 @@ pub(super) fn emit_instruction(
                 }
             }
             // The C runtime takes `int` for booleans, so widen the i1 argument
-            // at the call boundary instead of emitting an ill-typed LLVM call.
+            // at the call boundary instead of emitting an ill-typed backend call.
             let widen_bool = matches!(
                 callee.as_str(),
                 "console.log"

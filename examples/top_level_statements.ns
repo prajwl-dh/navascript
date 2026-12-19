@@ -1,5 +1,5 @@
 // Statements at program scope: `if` and bare blocks run in the synthetic
-// entry function, exactly as in TypeScript.
+// entry function.
 if (1 < 2) {
     console.log("yes");
 } else {

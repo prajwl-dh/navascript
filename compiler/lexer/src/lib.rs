@@ -1,4 +1,4 @@
-//! NavaScript lexer — a private internal seam of `navascript-parser`.
+//! NavaScript lexer — a private internal seam of the parser.
 //!
 //! Converts source text into tokens carrying byte spans. The public interface
 //! is [`tokenize`]; token vocabulary and byte-level scanning are private

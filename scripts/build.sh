@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Build every workspace crate.
+# Build every workspace package.
 set -eu
 
 cd "$(dirname "$0")/.."

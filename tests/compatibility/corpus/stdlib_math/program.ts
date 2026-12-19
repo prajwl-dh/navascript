@@ -1,5 +1,5 @@
 // The `Math` object: variadic max/min (NaN-propagating) and the scalar
-// functions, all matching JavaScript semantics.
+// functions, with the usual semantics.
 console.log(Math.max(1, 2));
 console.log(Math.max(1, 9, 3));
 console.log(Math.min(4, 2, 8));

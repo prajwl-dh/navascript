@@ -148,14 +148,14 @@ pub(super) fn llvm_type(ty: &IrType) -> Result<String, String> {
         IrType::String | IrType::Array(_) | IrType::Object(_) | IrType::Function { .. } => {
             Ok("ptr".to_owned())
         }
-        IrType::Opaque => Err("cannot lower an opaque type to LLVM".to_owned()),
+        IrType::Opaque => Err("cannot lower an opaque type to the backend".to_owned()),
     }
 }
 
-/// LLVM requires a decimal point in floating-point literals. Rust's `Debug`
-/// output is exponent-only for small or large magnitudes (`1e-7`), which LLVM
-/// parses as an integer and rejects; non-finite values are emitted as their
-/// exact IEEE-754 bit patterns.
+/// Backend floating-point literals require a decimal point. The default
+/// formatting of a float is exponent-only for small or large magnitudes
+/// (`1e-7`), which parses as an integer and is rejected; non-finite values
+/// are emitted as their exact IEEE-754 bit patterns.
 fn llvm_float(value: f64) -> String {
     if value.is_nan() {
         return "0x7FF8000000000000".to_owned();

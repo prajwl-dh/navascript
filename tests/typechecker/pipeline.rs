@@ -1,4 +1,4 @@
-//! Cross-crate integration tests for the pipeline: parse → check.
+//! Cross-module integration tests for the pipeline: parse → check.
 //!
 //! Both crates are used only through their public seams, so these tests
 //! describe the contract the driver and IR lowering rely on.

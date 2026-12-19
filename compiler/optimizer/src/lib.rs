@@ -1,4 +1,4 @@
-//! NavaScript IR optimizer crate.
+//! NavaScript IR optimizer.
 //!
 //! The public seam is [`optimize`]: an IR module plus a level in, an equivalent
 //! module plus pass statistics out. Passes live in private modules behind that

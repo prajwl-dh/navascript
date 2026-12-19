@@ -188,7 +188,7 @@ impl Checker<'_> {
             }
         }
         // Second pass: check field initializers with `this` bound (constructor
-        // parameters are deliberately not in scope, as in JavaScript). An
+        // parameters are deliberately not in scope). An
         // annotated field's initializer must be assignable to the field type;
         // an unannotated field takes the initializer's inferred type.
         let has_field_inits = decl
@@ -243,8 +243,8 @@ impl Checker<'_> {
             (ctor_params, true, Some(decl.name.name.clone()))
         } else if has_field_inits {
             // A synthetic constructor runs the initializers; when derived, it
-            // forwards all arguments to the base constructor (JavaScript's
-            // default-derived-constructor rule).
+            // forwards all arguments to the base constructor (the default
+            // derived-constructor rule).
             let forwarded = decl
                 .base
                 .as_ref()

@@ -1,5 +1,4 @@
-/* Unicode character classification flags for self-hosted lexing.
- * Generated from Rust char methods (rustc 1.100.1, Unicode tables matching the host toolchain):
+/* Unicode character classification flags for self-hosted lexing:
  * bit 0 (1) = whitespace, bit 1 (2) = alphabetic, bit 2 (4) = numeric.
  */
 #include "navascript_runtime.h"

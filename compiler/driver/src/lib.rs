@@ -1,8 +1,8 @@
 //! NavaScript compiler driver.
 //!
-//! This crate contains the command-line interface and the orchestration of
+//! This module contains the command-line interface and the orchestration of
 //! the compiler pipeline. Front-end and back-end code live in their own
-//! workspace crates under `compiler/`.
+//! modules.
 
 pub mod build;
 pub mod cli;

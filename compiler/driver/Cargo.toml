@@ -24,8 +24,7 @@ navascript-optimizer = { path = "../optimizer" }
 navascript-parser = { path = "../parser" }
 navascript-typechecker = { path = "../typechecker" }
 
-# All tests live in the repository's top-level tests/ tree. They are registered
-# explicitly because Cargo only auto-discovers tests/ inside a package root.
+# Test targets are registered explicitly rather than auto-discovered.
 [dev-dependencies]
 navascript-ast = { path = "../ast" }
 navascript-codegen = { path = "../codegen" }

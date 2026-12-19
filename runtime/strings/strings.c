@@ -1,4 +1,4 @@
-/* String values are NUL-terminated GC-managed buffers; literals are LLVM globals. */
+/* String values are NUL-terminated GC-managed buffers; literals are static globals. */
 #include "navascript_runtime.h"
 
 #include <ctype.h>
@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* JavaScript's Number#toString: the shortest decimal that round-trips, laid
+/* Number-to-string conversion: the shortest decimal that round-trips, laid
  * out in positional form for magnitudes in [1e-6, 1e21) and scientific form
  * outside it. */
 void navascript_format_number(double value, char *buffer, size_t capacity) {
@@ -20,7 +20,7 @@ void navascript_format_number(double value, char *buffer, size_t capacity) {
         return;
     }
     if (value == 0.0) {
-        /* Both zeros print as "0", like JavaScript. */
+        /* Both zeros print as "0". */
         snprintf(buffer, capacity, "0");
         return;
     }
@@ -128,7 +128,7 @@ char *navascript_string_concat(const char *left, const char *right) {
 }
 
 int navascript_string_truthy(const char *string) {
-    /* JavaScript truthiness: only null and the empty string are falsy. */
+    /* Truthiness: only null and the empty string are falsy. */
     return string != NULL && string[0] != '\0';
 }
 
@@ -181,7 +181,7 @@ static char *copy_string(const char *text) {
     return copy_range(text, 0, strlen(text));
 }
 
-/* JavaScript ToIntegerOrInfinity, clamped for byte indexing: NaN becomes 0,
+/* ToIntegerOrInfinity, clamped for byte indexing: NaN becomes 0,
  * infinities saturate to the int64 extremes. */
 static int64_t js_integer(double value) {
     if (isnan(value)) {
@@ -365,7 +365,7 @@ static char *replace_impl(const char *text, const char *search,
     size_t search_length = strlen(search);
     size_t replacement_length = strlen(replacement);
     if (search_length == 0) {
-        /* JavaScript inserts the replacement at every gap (all) or the front. */
+        /* The replacement is inserted at every gap (all) or the front. */
         size_t gaps = all ? length + 1 : 1;
         if (gaps > 0 && replacement_length > (SIZE_MAX - length - 1) / gaps) {
             navascript_runtime_error("string too large");

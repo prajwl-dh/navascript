@@ -1,8 +1,8 @@
 //! Corpus integrity tests: every "match" case must really pass through the
 //! compiler seams, and every non-match case must declare why it diverges.
 //!
-//! Metadata schema validation lives in the harness (`scripts/compat_core.py`);
-//! these tests only check the files the Rust-facing assertions depend on.
+//! Metadata schema validation lives in the harness; these tests only check
+//! the files the assertions depend on.
 
 use std::fs;
 use std::path::{Path, PathBuf};

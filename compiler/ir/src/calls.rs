@@ -42,7 +42,7 @@ impl FunctionBuilder {
         result.map_or(Value::Null, Value::Local)
     }
 
-    /// Emit a direct runtime/stdlib call and return its result value.
+    /// Emit a direct builtin call and return its result value.
     fn emit_owned_call(&mut self, callee: &str, result_ty: IrType, args: Vec<Value>) -> Value {
         let result = self.fresh_value();
         self.emit(Instruction::Call {
@@ -188,7 +188,7 @@ impl FunctionBuilder {
 
     /// `typeof expr`: static type names fold to string literals; tagged
     /// values dispatch through the runtime tag table; nullable receivers
-    /// test null at runtime (JavaScript: `typeof null` is `"object"`).
+    /// test null at runtime (`typeof null` is `"object"`).
     pub(super) fn lower_typeof(&mut self, operand: &Expr, lowerer: &mut Lowerer) -> Value {
         let value = self.lower_expr(operand, lowerer);
         let ty = lowerer.expr_ty(operand);
@@ -387,7 +387,7 @@ impl FunctionBuilder {
     }
 
     /// `arr.at(i)`: checked access yielding tagged `undefined` out of range
-    /// (negative indexes count from the end, as in JavaScript).
+    /// (negative indexes count from the end).
     fn lower_array_at(
         &mut self,
         array: Value,
@@ -906,7 +906,7 @@ impl FunctionBuilder {
         }
     }
 
-    /// `Number(x)` / `String(x)` / `Boolean(x)` JavaScript conversions.
+    /// `Number(x)` / `String(x)` / `Boolean(x)` conversions.
     fn lower_conversion(
         &mut self,
         name: &str,
@@ -1098,7 +1098,7 @@ impl FunctionBuilder {
     }
 
     /// `Promise.resolve(v)`: wrap `v` in a promise object, adopting an
-    /// existing promise unchanged (JavaScript flattening).
+    /// existing promise unchanged (flattening).
     fn lower_promise_resolve(&mut self, args: &[Expr], lowerer: &mut Lowerer) -> Value {
         match args.first() {
             None => self.wrap_in_promise(Value::Undefined, IrType::Undefined),
@@ -1217,9 +1217,9 @@ impl FunctionBuilder {
                 && self.lookup_binding("String").is_none()
                 && matches!(property.as_str(), "fromCharCode" | "fromCodePoint")
             {
-                // Codes travel as a number array (Darwin variadic FP passing
-                // from textual IR proved unreliable); mode 0 = UTF-16 code
-                // units, 1 = code points.
+                // Codes travel as a number array (variadic floating-point
+                // passing from textual backend IR proved unreliable); mode 0
+                // = UTF-16 code units, 1 = code points.
                 let codes = self.fresh_value();
                 self.emit(Instruction::ArrayNew {
                     result: codes,
@@ -1316,7 +1316,7 @@ impl FunctionBuilder {
             return result.map_or(Value::Null, Value::Local);
         }
 
-        // JavaScript conversion globals (`Number(x)` etc.): user bindings win.
+        // Conversion globals (`Number(x)` etc.): user bindings win.
         if let ExprKind::Ident(name) = &callee.kind {
             if matches!(name.as_str(), "Number" | "String" | "Boolean")
                 && self.lookup_binding(name).is_none()

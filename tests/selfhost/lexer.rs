@@ -1,5 +1,5 @@
 //! Differential tests: the self-hosted lexer must produce the same tokens and
-//! errors as the Rust `navascript-lexer` on the same source text.
+//! errors as the other implementation on the same source text.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -115,7 +115,7 @@ const INLINE_CASES: &[(&str, &str)] = &[
 #[test]
 fn self_hosted_lexer_matches_rust_on_cases_and_repository_sources() {
     if !navascript_driver::build::native_tools_available() {
-        eprintln!("skipping self-hosted lexer test: LLVM toolchain not available");
+        eprintln!("skipping self-hosted lexer test: native toolchain not available");
         return;
     }
     let root = repo_root();
@@ -193,7 +193,7 @@ fn self_hosted_lexer_matches_rust_on_cases_and_repository_sources() {
                     break;
                 }
             }
-            panic!("self-hosted lexer differs from Rust on {name}:\n{detail}");
+            panic!("self-hosted lexer differs between implementations on {name}:\n{detail}");
         }
     }
 

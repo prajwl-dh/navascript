@@ -131,7 +131,7 @@ pub enum UnaryOp {
     Not,
     Neg,
     Pos,
-    /// `typeof expr` — yields the JavaScript type-name string.
+    /// `typeof expr` — yields the type-name string.
     Typeof,
 }
 

@@ -9,7 +9,7 @@ fn output_path(name: &str) -> PathBuf {
 
 fn compile(source: &str, name: &str, extra: &[&str]) -> Option<PathBuf> {
     if !navascript_driver::build::native_tools_available() {
-        eprintln!("skipping native test: LLVM toolchain not available");
+        eprintln!("skipping native test: native toolchain not available");
         return None;
     }
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))

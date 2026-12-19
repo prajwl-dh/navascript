@@ -30,7 +30,7 @@ pub enum IrType {
     Undefined,
     /// A runtime-tagged value that can hold any primitive or reference.
     Dynamic,
-    /// A type whose layout is not fixed until the runtime phase.
+    /// A type whose layout is not fixed until runtime.
     Opaque,
 }
 

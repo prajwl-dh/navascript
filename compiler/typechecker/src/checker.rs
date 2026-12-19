@@ -214,13 +214,13 @@ impl<'a> Checker<'a> {
             builtin("to_any_string", vec![string.clone()], Type::Any),
             builtin("to_any_null", vec![], Type::Any),
             builtin("to_any_undefined", vec![], Type::Any),
-            // Numeric conversion globals (JavaScript semantics).
+            // Numeric conversion globals.
             builtin("parseInt", vec![string.clone()], number.clone()),
             builtin("parseFloat", vec![string.clone()], number.clone()),
             builtin("isNaN", vec![number.clone()], Type::Boolean),
             builtin("isFinite", vec![number.clone()], Type::Boolean),
-            // JavaScript conversion globals (Unknown accepts any value;
-            // conversion semantics live in IR lowering).
+            // Conversion globals (Unknown accepts any value; conversion
+            // semantics live in IR lowering).
             builtin("Number", vec![Type::Unknown], number.clone()),
             builtin("String", vec![Type::Unknown], string.clone()),
             builtin("Boolean", vec![Type::Unknown], Type::Boolean),
@@ -231,7 +231,7 @@ impl<'a> Checker<'a> {
             builtin("exit", vec![number.clone()], Type::Void),
             builtin("get_env", vec![string.clone()], string.clone()),
             // `Unknown` accepts any argument (like `console.log`'s parameter);
-            // the runtime tags the reference without inspecting it.
+            // the runtime tags the value without inspecting it.
             builtin("to_any_ref", vec![Type::Unknown], Type::Any),
             builtin("as_number", vec![Type::Any], number.clone()),
             builtin("as_bigint", vec![Type::Any], Type::BigInt),

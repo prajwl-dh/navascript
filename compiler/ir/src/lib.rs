@@ -1,7 +1,7 @@
 //! NavaScript IR — the platform-independent middle of the compiler.
 //!
 //! The external seam is [`lower`]. It consumes the typed AST and produces an
-//! owned [`IrModule`] plus diagnostics in the same shape as earlier phases.
+//! owned [`IrModule`] plus diagnostics in the shared shape.
 //! [`verify`] and [`print`] are separate, deliberate entry points for the
 //! verifier and textual debug output.
 
@@ -35,7 +35,7 @@ pub use ir::{
 };
 
 /// IR name of the synthetic function holding top-level statements. It uses the
-/// reserved prefix from `navascript-ast`, so user code cannot define it.
+/// reserved generated-code prefix, so user code cannot define it.
 pub const ENTRY_FUNCTION: &str = "__navascript_entry";
 pub use lower::{LowerOutput, lower};
 pub use print::print;

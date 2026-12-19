@@ -81,8 +81,8 @@ pub enum TokenKind {
     Pipe,
     Unknown,
     Eof,
-    // Append-only: discriminants are mirrored by the self-hosted lexer
-    // (`selfhost/lexer.ns`), so existing numbers must never shift.
+    // Append-only: discriminants are mirrored by the self-hosted lexer, so
+    // existing numbers must never shift.
     Switch,
     Case,
     Default,

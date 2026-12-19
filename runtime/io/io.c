@@ -345,7 +345,7 @@ int navascript_dynamic_equals(NavaScriptValue *left, NavaScriptValue *right) {
     }
 }
 
-/* JavaScript `typeof` name for a runtime tag (see navascript_tag_of). */
+/* The `typeof` name for a runtime tag (see navascript_tag_of). */
 const char *navascript_typeof_tag(double tag) {
     switch ((int64_t)tag) {
     case 0:
@@ -376,7 +376,7 @@ double navascript_tag_of(NavaScriptValue *value) {
     return (double)value->tag;
 }
 
-/* JavaScript truthiness for tagged values: zero, the empty string and null
+/* Truthiness for tagged values: zero, the empty string and null
  * are falsy; every reference is truthy. */
 int navascript_truthy(NavaScriptValue *value) {
     if (value == NULL) {
@@ -779,7 +779,7 @@ char *navascript_str_from_codes(NavaScriptArray *codes, int64_t mode) {
 }
 
 static double js_full_number(const char *text) {
-    /* JavaScript Number(string): trimmed full parse, empty is 0, junk is NaN. */
+    /* Number(string) conversion: trimmed full parse, empty is 0, junk is NaN. */
     while (isspace((unsigned char)*text)) {
         ++text;
     }

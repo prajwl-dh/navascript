@@ -5,8 +5,8 @@
  * from the process stack limit (`RLIMIT_STACK`, captured in `main` before any
  * NavaScript code runs) and diagnoses deep recursion instead of overflowing
  * into unmapped memory. The check is by stack address, not frame count, so
- * it is sound for frames of any size. Supported targets (ARM64, x86-64)
- * grow their stacks downward; the runtime is single-threaded, so one floor
+ * it is sound for frames of any size. Supported targets grow their stacks
+ * downward; the runtime is single-threaded, so one floor
  * recorded at startup covers every frame. A floor of 0 disables the check
  * (unit tests that define their own `main` never initialise it).
  */
@@ -30,7 +30,7 @@ uintptr_t navascript_current_sp(void) {
 
 void navascript_stack_limit_init(void) {
     /* Keep 1 MiB of headroom below the floor for the diagnostic path (and
-     * libc frames running under generated code) to use safely. */
+     * runtime frames running under generated code) to use safely. */
     const size_t margin = 1024u * 1024u;
     const size_t default_usable = 64u * 1024u * 1024u;
     struct rlimit limit;

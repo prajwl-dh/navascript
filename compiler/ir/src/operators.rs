@@ -52,7 +52,7 @@ impl FunctionBuilder {
     }
 
     /// Emit `+`, coercing a numeric operand to a string when the other is a
-    /// string (JavaScript-style concatenation).
+    /// string (string concatenation).
     pub(super) fn emit_add(
         &mut self,
         lhs: Value,

@@ -15,7 +15,7 @@ use super::closure_names::{captures_in_body, free_names};
 use super::ir::{Instruction, IrParam, IrType, Terminator, Value};
 use super::lower::{Lowerer, ir_type, ir_type_from_symbol};
 
-/// The LLVM-level type of a captured environment: an empty object compiles to
+/// The backend-level type of a captured environment: an empty object compiles to
 /// `ptr`, which is all the hidden parameter ever needs to be.
 fn env_type() -> IrType {
     IrType::Object(Vec::new())

@@ -1,4 +1,4 @@
-//! Tests for NavaScript IR → LLVM IR translation.
+//! Tests for NavaScript IR → backend IR translation.
 
 use navascript_codegen::generate;
 use navascript_ir::lower;
@@ -404,7 +404,7 @@ fn emits_value_printer_for_aggregate_console_log() {
 
 #[test]
 fn emits_exponent_float_literals_with_a_decimal_point() {
-    // LLVM rejects exponent-only literals such as `1e-7` as doubles.
+    // The backend rejects exponent-only literals such as `1e-7` as doubles.
     let ir = generate_source("console.log(1e-7);");
     assert!(ir.contains("1.0e-7"), "{ir}");
     assert!(!ir.contains("double 1e-7"), "{ir}");

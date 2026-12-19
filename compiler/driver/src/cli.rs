@@ -9,27 +9,27 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Help text shown for `--help` and for an empty invocation.
 pub const HELP: &str = "\
-NavaScript — a TypeScript-compatible language compiled to native machine code
+NavaScript — a language compiled to native machine code
 
 Usage:
   navascript [OPTIONS] <COMMAND>
 
 Commands:
-  build <FILE.ns>   Compile a source file to a native macOS executable
+  build <FILE.ns>   Compile a source file to a native executable
 
 Options:
   -h, --help        Print this help message
   -V, --version     Print the compiler version
   -o, --output PATH Output executable path (default: source file stem)
-      --release     Enable aggressive IR + LLVM optimizations (default: debug)
+      --release     Enable aggressive optimizations (default: debug)
       --no-opt      Build the unoptimized baseline (for benchmarks)
-      --emit-ir     With build, print LLVM IR instead of compiling
+      --emit-ir     With build, print backend IR instead of compiling
 
 Examples:
   navascript --version
   navascript --help
-  navascript build examples/fibonacci.ns -o fibonacci
-  navascript build --emit-ir examples/fibonacci.ns
+  navascript build prog.ns -o prog
+  navascript build --emit-ir prog.ns
 ";
 
 /// A successfully parsed invocation, or a description of an invalid one.
@@ -39,7 +39,7 @@ pub enum Command {
     Help,
     /// Print the compiler version.
     Version,
-    /// Compile a source file to a native executable (or print LLVM IR).
+    /// Compile a source file to a native executable (or print backend IR).
     Build {
         input: PathBuf,
         output: Option<PathBuf>,
@@ -216,7 +216,7 @@ fn dispatch(command: Command) -> i32 {
                     match super::build::optimize_llvm_ir(&llvm_ir) {
                         Ok(optimized_ir) => print!("{optimized_ir}"),
                         Err(error) => {
-                            eprintln!("navascript: LLVM optimization failed: {error}");
+                            eprintln!("navascript: backend optimization failed: {error}");
                             return 1;
                         }
                     }

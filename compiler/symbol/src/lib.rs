@@ -1,7 +1,7 @@
 //! NavaScript types and lexical scopes — the symbol-table internal seam.
 //!
-//! This crate is a dependency-free leaf (apart from `navascript-ast`) so the type
-//! checker can own one `SymbolTable` behind its own external interface.
+//! This module is a dependency-free leaf (apart from the syntax types) so the
+//! type checker can own one `SymbolTable` behind its own external interface.
 
 use std::collections::{BTreeMap, HashMap};
 

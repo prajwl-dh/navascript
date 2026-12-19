@@ -1,4 +1,4 @@
-//! Source positions shared by every compiler phase.
+//! Source positions shared across the whole compiler pipeline.
 
 /// Identifies a source file. The parser parses a single file, so `FileId(0)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

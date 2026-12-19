@@ -22,8 +22,8 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// An `if`/`else` branch is either a block or one statement (TypeScript
-    /// allows `if (x) return;`). A lone statement is wrapped in a synthetic
+    /// An `if`/`else` branch is either a block or one statement (as in
+    /// `if (x) return;`). A lone statement is wrapped in a synthetic
     /// block so the AST shape stays uniform.
     pub(super) fn parse_branch(&mut self) -> Option<Block> {
         if self.kind() == TokenKind::LBrace {
@@ -302,7 +302,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Parse `try { ... } catch [(e [: T])] { ... } [finally { ... }]`. The
-    /// binding and its annotation are both optional (JavaScript forms); the
+    /// binding and its annotation are both optional; the
     /// checker infers an unannotated binding's type from thrown values.
     pub(super) fn parse_try(&mut self) -> Option<TryStmt> {
         let start = self.current().start as usize;

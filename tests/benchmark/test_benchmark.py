@@ -1,7 +1,4 @@
-"""Unit tests for the benchmark harness (not the timings themselves).
-
-Run with: python3 -m unittest discover -s tests/benchmark -p 'test_*.py'
-"""
+"""Unit tests for the benchmark harness (not the timings themselves)."""
 
 from __future__ import annotations
 

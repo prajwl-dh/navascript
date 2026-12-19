@@ -99,8 +99,8 @@ fn fold_binary(op: BinaryOp, lhs: &Value, rhs: &Value) -> Option<Value> {
             BinaryOp::Add => Some(Value::Number(a + b)),
             BinaryOp::Sub => Some(Value::Number(a - b)),
             BinaryOp::Mul => Some(Value::Number(a * b)),
-            // Division/modulo by zero and `**` are left to LLVM so that its
-            // exact IEEE semantics (and the pow intrinsic) remain authoritative.
+            // Division/modulo by zero and `**` are left unfolded so that the
+            // backend's exact IEEE semantics (and pow operation) remain authoritative.
             BinaryOp::Div if *b != 0.0 => Some(Value::Number(a / b)),
             BinaryOp::Mod if *b != 0.0 => Some(Value::Number(a % b)),
             BinaryOp::Eq => Some(Value::Bool(a == b)),

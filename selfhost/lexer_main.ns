@@ -1,6 +1,6 @@
 // Differential-test driver for the self-hosted lexer.
 // Usage: lexer_dump <input-file>
-// Prints one deterministic line per token and error for comparison with Rust.
+// Prints one deterministic line per token and error, for comparing implementations.
 
 import { Lexed, tokenize } from "./lexer.ns";
 

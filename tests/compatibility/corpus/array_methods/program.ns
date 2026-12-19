@@ -1,5 +1,5 @@
-// Array methods shared with JavaScript (the non-mutating push/reverse
-// variants deliberately differ and are excluded here).
+// Array methods (the non-mutating push/reverse variants deliberately differ
+// and are excluded here).
 let xs: number[] = [3, 1, 2];
 console.log(xs.includes(1));
 console.log(xs.indexOf(2));

@@ -1,6 +1,6 @@
-//! Cross-crate integration tests for the parser's public seam.
+//! Cross-module integration tests for the parser's public seam.
 //!
-//! These live outside `navascript-parser` so they exercise only what the driver
+//! These live outside the parser module so they exercise only what the driver
 //! can actually call: `navascript_parser::parse`.
 
 use navascript_parser::parse;

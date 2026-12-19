@@ -1,7 +1,8 @@
-//! Shared NavaScript diagnostics — a dependency-free leaf apart from `navascript-ast`.
+//! Shared NavaScript diagnostics — a dependency-free leaf apart from the
+//! syntax types.
 //!
 //! Parser, type checker and driver all report through this one type, so the
-//! diagnostics interface is the test surface for every front-end phase.
+//! diagnostics interface is the shared surface for every front-end consumer.
 
 use std::fmt;
 

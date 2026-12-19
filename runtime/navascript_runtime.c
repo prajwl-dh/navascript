@@ -1,4 +1,4 @@
-/* macOS entry point: bridges OS arguments into NavaScript's synthetic entry. */
+/* Native entry point: bridges OS arguments into NavaScript's synthetic entry. */
 #include "navascript_runtime.h"
 
 extern void navascript_main(void);

@@ -380,8 +380,8 @@ double navascript_array_index_of_ptr(NavaScriptArray *array, void *value) {
     return -1.0;
 }
 
-/* String-content search for string elements (JavaScript strict equality on
- * strings compares contents). */
+/* String-content search for string elements (strict equality on strings
+ * compares contents). */
 int navascript_array_includes_str(NavaScriptArray *array, const char *value) {
     if (array == NULL) {
         navascript_runtime_error("array includes: null array");

@@ -1,5 +1,5 @@
-/* Math object helpers that LLVM intrinsics cannot express directly:
- * NaN-propagating max/min (JavaScript semantics) and Math.round. */
+/* Math object helpers that direct instructions cannot express directly:
+ * NaN-propagating max/min and Math.round. */
 #include "navascript_runtime.h"
 
 #include <math.h>
@@ -20,7 +20,7 @@ double navascript_math_min(double left, double right) {
 }
 
 double navascript_math_round(double value) {
-    /* JavaScript rounds half toward positive infinity and is the identity
+    /* Rounding is half toward positive infinity and is the identity
      * for magnitudes at or above 2^52 (where no fraction is represented). */
     if (!isfinite(value) || fabs(value) >= 4503599627370496.0) {
         return value;

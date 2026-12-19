@@ -1,7 +1,7 @@
-//! NavaScript abstract syntax tree — a dependency-free leaf crate.
+//! NavaScript abstract syntax tree — a dependency-free leaf module.
 //!
 //! `Program`, `Span` and `FileId` are shared with the type checker and IR
-//! lowering. The crate has one public surface (this module) and three private
+//! lowering. The module has one public surface (this module) and three private
 //! implementation modules: span, expressions, types and declarations.
 
 /// Prefix reserved for compiler-generated IR functions; user declarations

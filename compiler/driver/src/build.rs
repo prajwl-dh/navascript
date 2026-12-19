@@ -1,17 +1,17 @@
-//! Native build pipeline: LLVM IR → object → linked Mach-O executable.
+//! Native build pipeline: backend IR → object → linked executable.
 //!
-//! Tools are discovered from `LLVM_SYS_231_PREFIX` or the Homebrew LLVM prefix;
-//! the target triple is queried from `llvm-config` and never hardcoded.
+//! Tools are discovered from the toolchain prefix setting; the target triple
+//! is queried from the toolchain and never hardcoded.
 
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// The aggressive LLVM pipeline used by optimized builds and `--emit-ir`.
+/// The aggressive optimization pipeline used by optimized builds and `--emit-ir`.
 const LLVM_OPT_PASSES: &str = "-passes=default<O3>";
 
-/// Run the LLVM optimization pipeline over textual IR, returning optimized IR.
+/// Run the optimization pipeline over textual backend IR, returning optimized IR.
 /// Shared by native builds and `--emit-ir` so both show the same final code.
 pub fn optimize_llvm_ir(ir: &str) -> Result<String, String> {
     let mut child = Command::new(llvm_tool("opt"))
@@ -21,26 +21,27 @@ pub fn optimize_llvm_ir(ir: &str) -> Result<String, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|error| format!("could not run opt: {error}"))?;
+        .map_err(|error| format!("could not run the optimizer: {error}"))?;
     child
         .stdin
         .take()
-        .ok_or_else(|| "opt has no stdin".to_owned())?
+        .ok_or_else(|| "the optimizer has no stdin".to_owned())?
         .write_all(ir.as_bytes())
-        .map_err(|error| format!("could not feed opt: {error}"))?;
+        .map_err(|error| format!("could not feed the optimizer: {error}"))?;
     let output = child
         .wait_with_output()
-        .map_err(|error| format!("could not wait for opt: {error}"))?;
+        .map_err(|error| format!("could not wait for the optimizer: {error}"))?;
     if !output.status.success() {
         return Err(format!(
-            "opt failed:\n{}",
+            "the optimizer failed:\n{}",
             String::from_utf8_lossy(&output.stderr)
         ));
     }
-    String::from_utf8(output.stdout).map_err(|error| format!("opt emitted invalid IR: {error}"))
+    String::from_utf8(output.stdout)
+        .map_err(|error| format!("the optimizer emitted invalid backend IR: {error}"))
 }
 
-/// Locate the LLVM installation.
+/// Locate the native toolchain installation.
 pub fn llvm_prefix() -> PathBuf {
     std::env::var_os("LLVM_SYS_231_PREFIX")
         .map(PathBuf::from)
@@ -52,7 +53,7 @@ fn llvm_tool(name: &str) -> PathBuf {
 }
 
 /// Whether the external native toolchain is available. Tests use this to skip
-/// native-only assertions on machines without LLVM installed.
+/// native-only assertions on machines without the toolchain installed.
 pub fn native_tools_available() -> bool {
     let present = |tool: &Path| {
         if tool.is_absolute() {
@@ -66,8 +67,8 @@ pub fn native_tools_available() -> bool {
         && present(&PathBuf::from("clang"))
 }
 
-/// `opt` is only needed for optimized builds; unoptimized builds stay usable
-/// without it. Optimized tests use this seam to skip cleanly when absent.
+/// The optimizer is only needed for optimized builds; unoptimized builds stay
+/// usable without it. Optimized tests use this seam to skip cleanly when absent.
 pub fn llvm_optimizer_available() -> bool {
     llvm_tool("opt").is_file()
 }
@@ -77,7 +78,7 @@ pub fn optimized_native_tools_available() -> bool {
     native_tools_available() && llvm_optimizer_available()
 }
 
-/// Ask LLVM for the host target triple.
+/// Ask the toolchain for the host target triple.
 pub fn host_triple() -> Result<String, String> {
     let output = Command::new(llvm_tool("llvm-config"))
         .arg("--host-target")
@@ -92,7 +93,7 @@ pub fn host_triple() -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
-/// Compile textual LLVM IR and the runtime sources into a native executable.
+/// Compile textual backend IR and the runtime sources into a native executable.
 pub fn emit_native(
     ir: &str,
     runtime_files: &[(&str, &str, &str)],
@@ -101,13 +102,13 @@ pub fn emit_native(
 ) -> Result<(), String> {
     if !native_tools_available() {
         return Err(format!(
-            "native toolchain not found (LLVM prefix {}); install LLVM with `brew install llvm` or set LLVM_SYS_231_PREFIX",
+            "native toolchain not found (toolchain prefix {}); install the native toolchain or set LLVM_SYS_231_PREFIX",
             llvm_prefix().display()
         ));
     }
     if optimized && !llvm_optimizer_available() {
         return Err(format!(
-            "LLVM opt not found at {}; install LLVM or use --no-opt",
+            "the optimizer was not found at {}; install it or use --no-opt",
             llvm_tool("opt").display()
         ));
     }
@@ -137,15 +138,15 @@ fn build_in(
 ) -> Result<(), String> {
     let ir_path = workdir.join("program.ll");
     let object_path = workdir.join("program.o");
-    fs::write(&ir_path, ir).map_err(|error| format!("could not write LLVM IR: {error}"))?;
+    fs::write(&ir_path, ir).map_err(|error| format!("could not write backend IR: {error}"))?;
 
-    // The LLVM pipeline runs only for optimized builds: `opt` applies the
-    // aggressive default pipeline, then `llc` lowers the optimized IR.
+    // The optimization pipeline runs only for optimized builds: the optimizer
+    // applies the aggressive default pipeline, then the code generator lowers it.
     let llc_input = if optimized {
         let optimized_ir = optimize_llvm_ir(ir)?;
         let path = workdir.join("program.opt.ll");
         fs::write(&path, optimized_ir)
-            .map_err(|error| format!("could not write optimized LLVM IR: {error}"))?;
+            .map_err(|error| format!("could not write optimized backend IR: {error}"))?;
         path
     } else {
         ir_path.clone()
@@ -168,7 +169,7 @@ fn build_in(
                 .arg(&path)
                 .arg("-o")
                 .arg(&object),
-            &format!("clang ({name})"),
+            &format!("C compiler ({name})"),
         )?;
         runtime_objects.push(object);
     }
@@ -181,7 +182,7 @@ fn build_in(
             .arg("-o")
             .arg(&object_path)
             .arg(&llc_input),
-        "llc",
+        "code generator",
     )?;
     run(
         Command::new("clang")
@@ -189,7 +190,7 @@ fn build_in(
             .arg(output)
             .arg(&object_path)
             .args(&runtime_objects),
-        "clang (link)",
+        "linker",
     )?;
     Ok(())
 }

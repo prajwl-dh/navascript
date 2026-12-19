@@ -1,8 +1,7 @@
 """Unit tests for the compatibility harness (not the corpus programs).
 
 The tests import the harness's public logic module normally and exercise the
-CLI façade once. Run with:
-python3 -m unittest discover -s tests/compatibility -p 'test_*.py'
+CLI façade once.
 """
 
 from __future__ import annotations

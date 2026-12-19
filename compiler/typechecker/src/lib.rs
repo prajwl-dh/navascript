@@ -2,8 +2,8 @@
 //!
 //! `check(&Program, &str) -> CheckOutput` hides the symbol table, scope
 //! handling, type inference and assignability rules. It depends only on the
-//! AST, the shared diagnostics leaf and the symbol/type leaf; LLVM is not
-//! involved.
+//! syntax tree, the shared diagnostics leaf and the symbol/type leaf; the
+//! backend is not involved.
 
 mod arrows;
 mod bigint;

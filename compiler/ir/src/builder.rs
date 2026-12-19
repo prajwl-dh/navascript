@@ -122,8 +122,8 @@ impl FunctionBuilder {
         }
     }
 
-    /// Stack slots always live in the entry block so LLVM's `mem2reg` can
-    /// promote them, regardless of where the variable was declared.
+    /// Stack slots always live in the entry block so later promotion passes
+    /// can lift them, regardless of where the variable was declared.
     pub(super) fn alloc(&mut self, ty: IrType) -> SlotId {
         let slot = self.next_slot;
         self.next_slot += 1;

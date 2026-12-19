@@ -1,9 +1,8 @@
 // Self-hosted NavaScript lexer.
 //
-// Mirrors the Rust `navascript-lexer` seam: `tokenize(source: string)` returns
-// token and error arrays with half-open byte spans. Token kind numbers match
-// Rust `TokenKind` discriminant order (0 Ident .. 77 Eof), so the two
-// implementations can be compared directly.
+// `tokenize(source: string)` returns token and error arrays with half-open
+// byte spans. Token kind numbers match the shared numbering (0 Ident ..
+// 77 Eof), so the two implementations can be compared directly.
 
 // Token kinds used below:
 // 0 Ident, 1 Number, 2 BigInt, 3 String,
