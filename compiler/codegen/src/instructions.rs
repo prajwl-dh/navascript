@@ -224,6 +224,29 @@ pub(super) fn emit_instruction(
             args,
         } => {
             let arg_tys: Vec<IrType> = args.iter().map(|arg| value_type(arg, types)).collect();
+            // JSON.stringify serializes through the same descriptor-driven
+            // printer (JSON sink) for every argument type.
+            if callee == "json_stringify" {
+                if let (Some(arg), Some(ty), Some(result)) = (args.first(), arg_tys.first(), result)
+                {
+                    let descriptor = type_descriptor(ty).ok_or_else(|| CodegenError {
+                        message: format!("cannot describe '{}' for JSON.stringify", ty.display()),
+                    })?;
+                    let symbol =
+                        globals
+                            .descriptors
+                            .get(&descriptor)
+                            .ok_or_else(|| CodegenError {
+                                message: "missing JSON.stringify descriptor global".to_owned(),
+                            })?;
+                    let _ = writeln!(
+                        out,
+                        "  %v{result} = call ptr @navascript_json_stringify(ptr {}, ptr {symbol})",
+                        llvm_value(arg)
+                    );
+                    return Ok(());
+                }
+            }
             // Aggregates and tagged values print through the descriptor-driven
             // runtime printer; the primitive overloads below stay for scalars.
             if callee == "console.log" {
@@ -257,8 +280,14 @@ pub(super) fn emit_instruction(
             }
             // The C runtime takes `int` for booleans, so widen the i1 argument
             // at the call boundary instead of emitting an ill-typed LLVM call.
-            let widen_bool = matches!(callee.as_str(), "console.log" | "to_any_bool")
-                && arg_tys.first().is_some_and(|ty| *ty == IrType::Boolean);
+            let widen_bool = matches!(
+                callee.as_str(),
+                "console.log"
+                    | "to_any_bool"
+                    | "array_includes_bool"
+                    | "array_index_of_bool"
+                    | "array_push_bool"
+            ) && arg_tys.first().is_some_and(|ty| *ty == IrType::Boolean);
             let args = args
                 .iter()
                 .zip(&arg_tys)
@@ -299,6 +328,11 @@ pub(super) fn emit_instruction(
                 (name.to_owned(), "void".to_owned())
             } else {
                 let symbol = match callee.as_str() {
+                    "parseInt" => "navascript_parse_int".to_owned(),
+                    "parseFloat" => "navascript_parse_float".to_owned(),
+                    "isNaN" => "navascript_is_nan".to_owned(),
+                    "isFinite" => "navascript_is_finite".to_owned(),
+                    "json_parse" => "navascript_json_parse".to_owned(),
                     "Math.abs" => "llvm.fabs.f64".to_owned(),
                     "Math.floor" => "llvm.floor.f64".to_owned(),
                     "Math.ceil" => "llvm.ceil.f64".to_owned(),
@@ -325,7 +359,18 @@ pub(super) fn emit_instruction(
             // checker expects an i1; truncate the returned word at the boundary.
             let truncates = matches!(
                 name.as_str(),
-                "navascript_as_bool" | "navascript_dynamic_equals"
+                "navascript_as_bool"
+                    | "navascript_dynamic_equals"
+                    | "navascript_is_nan"
+                    | "navascript_is_finite"
+                    | "navascript_str_includes"
+                    | "navascript_str_starts_with"
+                    | "navascript_str_ends_with"
+                    | "navascript_array_includes_f64"
+                    | "navascript_array_includes_i64"
+                    | "navascript_array_includes_bool"
+                    | "navascript_array_includes_ptr"
+                    | "navascript_array_includes_str"
             );
             let call_ret = if truncates { "i32" } else { &ret };
             match result {

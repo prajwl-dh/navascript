@@ -1,0 +1,6 @@
+{
+  "id": "string_methods",
+  "title": "String methods and numeric conversions",
+  "category": "stdlib",
+  "expect": "match"
+}

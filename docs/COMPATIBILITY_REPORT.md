@@ -21,19 +21,20 @@ arbitrary failure cannot count as a pass where an exact output is pinned.
 
 | Outcome | Cases |
 | --- | ---: |
-| Passed (observed behaviour matched the expectation) | 26 |
+| Passed (observed behaviour matched the expectation) | 29 |
 | Failed (behaviour contradicted the expectation) | 0 |
 | Skipped (documented unsupported feature) | 9 |
 | Blocked (tool unavailable) | 0 |
-| **Total** | **35** |
+| **Total** | **38** |
 
-Executed-pass rate: 100.0% (26/26 executed cases).
+Executed-pass rate: 100.0% (29/29 executed cases).
 
 ## Results
 
 | Case | Category | Expectation | Outcome | Title |
 | --- | --- | --- | --- | --- |
 | `arithmetic` | runtime | match | pass | Arithmetic, precedence and comparisons |
+| `array_methods` | stdlib | match | pass | Array methods |
 | `arrays_objects` | runtime | match | pass | Array and object literals, access and mutation |
 | `async_arrows` | runtime | match | pass | Async arrow functions |
 | `async_await` | runtime | match | pass | Async functions and await with promise values |
@@ -52,6 +53,7 @@ Executed-pass rate: 100.0% (26/26 executed cases).
 | `functions_inference` | typing | match | pass | Function calls, recursion and inferred return types |
 | `general_iterables` | runtime | skip | skip | for-of over general iterables |
 | `generics` | typing | match | pass | Generic functions and interfaces with explicit type arguments |
+| `json` | stdlib | match | pass | JSON.stringify and Object utilities |
 | `jsx` | syntax | skip | skip | JSX / TSX |
 | `lib_dt` | stdlib | skip | skip | Full lib.d.ts surface |
 | `modules` | modules | match | pass | Module resolution through extensionless relative imports |
@@ -62,6 +64,7 @@ Executed-pass rate: 100.0% (26/26 executed cases).
 | `per_file_namespaces` | modules | skip | skip | Per-file module namespaces |
 | `promise_methods` | stdlib | match | pass | Promise.resolve, .then and .catch |
 | `stdlib_math` | stdlib | match | pass | Math standard-library object |
+| `string_methods` | stdlib | match | pass | String methods and numeric conversions |
 | `strings` | runtime | match | pass | String concatenation, length, indexing and equality |
 | `structural_types` | typing | match | pass | Interfaces and structural assignability with optional properties |
 | `switch` | runtime | match | pass | Switch statements with fallthrough |

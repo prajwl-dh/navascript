@@ -163,3 +163,409 @@ char *navascript_string_char_at(const char *string, int64_t index) {
     result[1] = '\0';
     return result;
 }
+
+/* ------------------------- stdlib string methods ------------------------ */
+/* Byte-oriented, like the rest of the string runtime: case mapping is ASCII
+ * only, and indexes count bytes (documented in the language spec). */
+
+static char *copy_range(const char *text, size_t start, size_t count) {
+    char *result = (char *)navascript_alloc(count + 1);
+    if (count > 0) {
+        memcpy(result, text + start, count);
+    }
+    result[count] = '\0';
+    return result;
+}
+
+static char *copy_string(const char *text) {
+    return copy_range(text, 0, strlen(text));
+}
+
+/* JavaScript ToIntegerOrInfinity, clamped for byte indexing: NaN becomes 0,
+ * infinities saturate to the int64 extremes. */
+static int64_t js_integer(double value) {
+    if (isnan(value)) {
+        return 0;
+    }
+    if (isinf(value)) {
+        return value > 0 ? INT64_MAX : INT64_MIN;
+    }
+    double truncated = trunc(value);
+    if (truncated >= 9223372036854775808.0) {
+        return INT64_MAX;
+    }
+    if (truncated < -9223372036854775808.0) {
+        return INT64_MIN;
+    }
+    return (int64_t)truncated;
+}
+
+static size_t clamped_index(double value, size_t length) {
+    int64_t index = js_integer(value);
+    if (index < 0) {
+        return 0;
+    }
+    if (index > (int64_t)length) {
+        return length;
+    }
+    return (size_t)index;
+}
+
+static void require_string(const char *text, const char *name) {
+    if (text == NULL) {
+        navascript_runtime_error(name);
+    }
+}
+
+char *navascript_str_to_upper(const char *text) {
+    require_string(text, "toUpperCase: null string");
+    size_t length = strlen(text);
+    char *result = copy_range(text, 0, length);
+    for (size_t i = 0; i < length; ++i) {
+        unsigned char c = (unsigned char)result[i];
+        if (c >= 'a' && c <= 'z') {
+            result[i] = (char)(c - 'a' + 'A');
+        }
+    }
+    return result;
+}
+
+char *navascript_str_to_lower(const char *text) {
+    require_string(text, "toLowerCase: null string");
+    size_t length = strlen(text);
+    char *result = copy_range(text, 0, length);
+    for (size_t i = 0; i < length; ++i) {
+        unsigned char c = (unsigned char)result[i];
+        if (c >= 'A' && c <= 'Z') {
+            result[i] = (char)(c - 'A' + 'a');
+        }
+    }
+    return result;
+}
+
+/* mode: 0 = both ends, 1 = start only, 2 = end only. */
+static char *trim_impl(const char *text, int mode) {
+    require_string(text, "trim: null string");
+    size_t length = strlen(text);
+    size_t start = 0;
+    size_t end = length;
+    if (mode == 0 || mode == 1) {
+        while (start < end && isspace((unsigned char)text[start])) {
+            ++start;
+        }
+    }
+    if (mode == 0 || mode == 2) {
+        while (end > start && isspace((unsigned char)text[end - 1])) {
+            --end;
+        }
+    }
+    return copy_range(text, start, end - start);
+}
+
+int navascript_str_includes(const char *text, const char *needle, double position) {
+    require_string(text, "includes: null string");
+    require_string(needle, "includes: null argument");
+    size_t length = strlen(text);
+    size_t from = clamped_index(position, length);
+    return strstr(text + from, needle) != NULL;
+}
+
+int navascript_str_starts_with(const char *text, const char *prefix, double position) {
+    require_string(text, "startsWith: null string");
+    require_string(prefix, "startsWith: null argument");
+    size_t length = strlen(text);
+    size_t from = clamped_index(position, length);
+    size_t prefix_length = strlen(prefix);
+    return from + prefix_length <= length
+        && memcmp(text + from, prefix, prefix_length) == 0;
+}
+
+int navascript_str_ends_with(const char *text, const char *suffix, double position) {
+    require_string(text, "endsWith: null string");
+    require_string(suffix, "endsWith: null argument");
+    size_t length = strlen(text);
+    size_t end = clamped_index(position, length);
+    size_t suffix_length = strlen(suffix);
+    return suffix_length <= end
+        && memcmp(text + end - suffix_length, suffix, suffix_length) == 0;
+}
+
+char *navascript_str_substring(const char *text, double start_value, double end_value) {
+    require_string(text, "substring: null string");
+    size_t length = strlen(text);
+    size_t start = clamped_index(start_value, length);
+    size_t end = clamped_index(end_value, length);
+    if (end < start) {
+        size_t swap = start;
+        start = end;
+        end = swap;
+    }
+    return copy_range(text, start, end - start);
+}
+
+char *navascript_str_repeat(const char *text, double count_value) {
+    require_string(text, "repeat: null string");
+    if (isnan(count_value) || isinf(count_value) || count_value < 0) {
+        navascript_runtime_error("repeat count must be a non-negative finite number");
+    }
+    int64_t count = js_integer(count_value);
+    size_t length = strlen(text);
+    if (count > 0 && length > 0
+        && (uint64_t)count > (uint64_t)((SIZE_MAX - 1) / length)) {
+        navascript_runtime_error("string too large");
+    }
+    size_t total = length * (size_t)count;
+    char *result = (char *)navascript_alloc(total + 1);
+    for (int64_t i = 0; i < count; ++i) {
+        memcpy(result + (size_t)i * length, text, length);
+    }
+    result[total] = '\0';
+    return result;
+}
+
+static char *pad_impl(const char *text, double target_value, const char *pad, int at_start) {
+    require_string(text, "pad: null string");
+    require_string(pad, "pad: null padding string");
+    size_t length = strlen(text);
+    int64_t wanted = js_integer(target_value);
+    size_t target = wanted > (int64_t)length ? (size_t)wanted : length;
+    if (target <= length || pad[0] == '\0') {
+        return copy_string(text);
+    }
+    size_t pad_length = strlen(pad);
+    size_t needed = target - length;
+    char *result = (char *)navascript_alloc(target + 1);
+    char *padding = at_start ? result : result + length;
+    for (size_t i = 0; i < needed; ++i) {
+        padding[i] = pad[i % pad_length];
+    }
+    if (at_start) {
+        memcpy(result + needed, text, length);
+    } else {
+        memcpy(result, text, length);
+    }
+    result[target] = '\0';
+    return result;
+}
+
+char *navascript_str_pad_start(const char *text, double target, const char *pad) {
+    return pad_impl(text, target, pad, 1);
+}
+
+char *navascript_str_pad_end(const char *text, double target, const char *pad) {
+    return pad_impl(text, target, pad, 0);
+}
+
+static char *replace_impl(const char *text, const char *search,
+                          const char *replacement, int all) {
+    require_string(text, "replace: null string");
+    require_string(search, "replace: null search string");
+    require_string(replacement, "replace: null replacement string");
+    size_t length = strlen(text);
+    size_t search_length = strlen(search);
+    size_t replacement_length = strlen(replacement);
+    if (search_length == 0) {
+        /* JavaScript inserts the replacement at every gap (all) or the front. */
+        size_t gaps = all ? length + 1 : 1;
+        if (gaps > 0 && replacement_length > (SIZE_MAX - length - 1) / gaps) {
+            navascript_runtime_error("string too large");
+        }
+        size_t total = length + gaps * replacement_length;
+        char *result = (char *)navascript_alloc(total + 1);
+        size_t out = 0;
+        for (size_t i = 0; i <= length; ++i) {
+            if (all || i == 0) {
+                memcpy(result + out, replacement, replacement_length);
+                out += replacement_length;
+            }
+            if (i < length) {
+                result[out++] = text[i];
+            }
+        }
+        result[total] = '\0';
+        return result;
+    }
+    size_t occurrences = 0;
+    for (size_t at = 0; at + search_length <= length;) {
+        if (memcmp(text + at, search, search_length) == 0) {
+            ++occurrences;
+            if (!all) {
+                break;
+            }
+            at += search_length;
+        } else {
+            ++at;
+        }
+    }
+    if (occurrences == 0) {
+        return copy_string(text);
+    }
+    size_t removed = occurrences * search_length;
+    if (replacement_length > search_length
+        && occurrences > (SIZE_MAX - length) / (replacement_length - search_length)) {
+        navascript_runtime_error("string too large");
+    }
+    size_t total = length - removed + occurrences * replacement_length;
+    char *result = (char *)navascript_alloc(total + 1);
+    size_t out = 0;
+    size_t at = 0;
+    while (at < length) {
+        if (at + search_length <= length
+            && memcmp(text + at, search, search_length) == 0) {
+            memcpy(result + out, replacement, replacement_length);
+            out += replacement_length;
+            at += search_length;
+            if (!all) {
+                memcpy(result + out, text + at, length - at);
+                out += length - at;
+                break;
+            }
+        } else {
+            result[out++] = text[at++];
+        }
+    }
+    result[total] = '\0';
+    return result;
+}
+
+char *navascript_str_replace(const char *text, const char *search,
+                             const char *replacement) {
+    return replace_impl(text, search, replacement, 0);
+}
+
+char *navascript_str_replace_all(const char *text, const char *search,
+                                 const char *replacement) {
+    return replace_impl(text, search, replacement, 1);
+}
+
+char *navascript_str_char_at(const char *text, double index_value) {
+    require_string(text, "charAt: null string");
+    size_t length = strlen(text);
+    int64_t index = js_integer(index_value);
+    if (index < 0 || (uint64_t)index >= (uint64_t)length) {
+        return copy_range(text, 0, 0);
+    }
+    return copy_range(text, (size_t)index, 1);
+}
+
+NavaScriptArray *navascript_str_split(const char *text, const char *separator) {
+    require_string(text, "split: null string");
+    require_string(separator, "split: null separator");
+    size_t length = strlen(text);
+    size_t separator_length = strlen(separator);
+    size_t count = 1;
+    if (separator_length == 0) {
+        count = length;
+    } else {
+        for (size_t at = 0; at + separator_length <= length;) {
+            if (memcmp(text + at, separator, separator_length) == 0) {
+                ++count;
+                at += separator_length;
+            } else {
+                ++at;
+            }
+        }
+    }
+    NavaScriptArray *result = navascript_array_new((int64_t)count, 1);
+    int64_t slot = 0;
+    if (separator_length == 0) {
+        for (size_t i = 0; i < length; ++i) {
+            navascript_array_set_ptr(result, slot++, copy_range(text, i, 1));
+        }
+        return result;
+    }
+    size_t start = 0;
+    size_t at = 0;
+    while (at + separator_length <= length) {
+        if (memcmp(text + at, separator, separator_length) == 0) {
+            navascript_array_set_ptr(result, slot++, copy_range(text, start, at - start));
+            at += separator_length;
+            start = at;
+        } else {
+            ++at;
+        }
+    }
+    navascript_array_set_ptr(result, slot, copy_range(text, start, length - start));
+    return result;
+}
+
+char *navascript_str_trim_both(const char *text) {
+    return trim_impl(text, 0);
+}
+
+char *navascript_str_trim_start(const char *text) {
+    return trim_impl(text, 1);
+}
+
+char *navascript_str_trim_end(const char *text) {
+    return trim_impl(text, 2);
+}
+
+double navascript_str_index_of_from(const char *text, const char *needle, double position) {
+    require_string(text, "indexOf: null string");
+    require_string(needle, "indexOf: null argument");
+    size_t length = strlen(text);
+    size_t from = clamped_index(position, length);
+    const char *found = strstr(text + from, needle);
+    return found == NULL ? -1.0 : (double)(from + (size_t)(found - (text + from)));
+}
+
+/* ------------------------- numeric conversions -------------------------- */
+
+double navascript_parse_int(const char *text) {
+    require_string(text, "parseInt: null string");
+    const char *cursor = text;
+    while (isspace((unsigned char)*cursor)) {
+        ++cursor;
+    }
+    int negative = 0;
+    if (*cursor == '+' || *cursor == '-') {
+        negative = *cursor == '-';
+        ++cursor;
+    }
+    unsigned base = 10;
+    if (cursor[0] == '0' && (cursor[1] == 'x' || cursor[1] == 'X')) {
+        base = 16;
+        cursor += 2;
+    }
+    double value = 0;
+    int any = 0;
+    for (;;) {
+        char c = *cursor;
+        unsigned digit;
+        if (c >= '0' && c <= '9') {
+            digit = (unsigned)(c - '0');
+        } else if (c >= 'a' && c <= 'f') {
+            digit = (unsigned)(c - 'a' + 10);
+        } else if (c >= 'A' && c <= 'F') {
+            digit = (unsigned)(c - 'A' + 10);
+        } else {
+            break;
+        }
+        if (digit >= base) {
+            break;
+        }
+        value = value * (double)base + (double)digit;
+        any = 1;
+        ++cursor;
+    }
+    if (!any) {
+        return NAN;
+    }
+    return negative ? -value : value;
+}
+
+double navascript_parse_float(const char *text) {
+    require_string(text, "parseFloat: null string");
+    char *end = NULL;
+    double value = strtod(text, &end);
+    return end == text ? NAN : value;
+}
+
+int navascript_is_nan(double value) {
+    return isnan(value) != 0;
+}
+
+int navascript_is_finite(double value) {
+    return isfinite(value) != 0;
+}

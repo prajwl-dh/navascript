@@ -955,6 +955,43 @@ a new number and references the old one. Keep entries short and factual.
 
 ---
 
+## ADR-0040 — Rich standard library surface
+
+- **Date:** 2026-12-18
+- **Status:** Accepted
+- **Context:** The stdlib builtins were a small self-hosting subset
+  (`read_file`, `write_file`, `get_argv`, `str_slice`, `str_index_of`,
+  `str_char_code_at`, `str_compare`, `char_class`, array push helpers) plus
+  the `Math` object. Real programs need everyday string/array/object
+  methods, numeric parsing, and JSON.
+- **Decision:** Add a broad stdlib implemented in the C runtime with precise
+  checker signatures computed at member-call sites (like `Promise`/`Math`
+  interception, whose Ident-based checks run first so receivers are never
+  pre-inferred into spurious errors). Strings gain case/trim/search/slice/
+  substring/repeat/pad/split/replace/charAt/concat methods (byte-oriented,
+  ASCII case mapping — consistent with the existing byte-indexed string
+  model); arrays gain includes/indexOf/join/slice/concat/push/reverse/at
+  plus callback methods (`map`/`filter`/`forEach`/`some`/`every`/`find`/
+  `reduce`) lowered as explicit IR loops; `Object.keys/values/entries`
+  read the static field layout; `parseInt`/`parseFloat`/`isNaN`/`isFinite`
+  are seeded globals; `JSON.stringify` reuses the descriptor-driven
+  printer over a buffer sink, and `JSON.parse` is a recursive-descent
+  parser producing tagged boxes (containers under dedicated tags 7/8 so
+  they serialize back). Deliberate divergences, all documented: `push`/
+  `reverse` return new arrays instead of mutating; callbacks receive only
+  the element (plus accumulator for `reduce`, whose initial value is
+  required); map/filter accumulation is O(n²); string indexes count bytes;
+  `JSON.parse` syntax errors are fatal (like other runtime errors) and
+  parsed-object name tables are process-lifetime `malloc` memory.
+- **Consequences:** New corpus cases `string_methods`, `array_methods`,
+  `json` match Node byte-for-byte (38 cases, 29 executed); examples
+  `string_methods.ns`, `array_methods.ns`, `json.ns` plus native tests and
+  C unit asserts cover the surface. `Promise.all`, general iterables,
+  `Array.prototype` extras (flat/sort with comparator, splice/fill/copyWithin),
+  `Date`, `RegExp`, and Node APIs remain unimplemented and diagnosed.
+
+---
+
 ## Template for new decisions
 
 ```

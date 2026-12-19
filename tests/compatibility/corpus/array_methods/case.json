@@ -1,0 +1,6 @@
+{
+  "id": "array_methods",
+  "title": "Array methods",
+  "category": "stdlib",
+  "expect": "match"
+}

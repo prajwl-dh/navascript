@@ -249,7 +249,7 @@ static void navascript_trace_block(NavaScriptGcBlock *block) {
     }
     case NAVASCRIPT_GC_BOX: {
         NavaScriptValue *box = (NavaScriptValue *)block->payload;
-        if (box->tag == 3 || box->tag == 4) {
+        if (box->tag == 3 || box->tag == 4 || box->tag == 7 || box->tag == 8) {
             navascript_mark_pointer(box->payload.ref);
         }
         return;

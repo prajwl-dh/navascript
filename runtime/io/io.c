@@ -254,6 +254,23 @@ NavaScriptValue *navascript_box_ref(void *value) {
     return boxed;
 }
 
+/* Tags 7/8: JSON.parse containers whose elements/fields are themselves
+ * boxes. Distinct from tag 4 (opaque reference) so the serializer and
+ * console printer can walk their contents. */
+NavaScriptValue *navascript_box_parsed_array(void *value) {
+    NavaScriptValue *boxed = navascript_box_alloc();
+    boxed->tag = 7;
+    boxed->payload.ref = value;
+    return boxed;
+}
+
+NavaScriptValue *navascript_box_parsed_object(void *value) {
+    NavaScriptValue *boxed = navascript_box_alloc();
+    boxed->tag = 8;
+    boxed->payload.ref = value;
+    return boxed;
+}
+
 NavaScriptValue *navascript_box_undefined(void) {
     NavaScriptValue *boxed = navascript_box_alloc();
     boxed->tag = 6;
@@ -354,4 +371,339 @@ int navascript_truthy(NavaScriptValue *value) {
     default:
         return 1;
     }
+}
+
+/* ------------------------------ JSON.parse ------------------------------ */
+/* Recursive-descent parser producing tagged boxes: scalars box directly,
+ * arrays/objects box by reference (tag 4). Parsed-object field-name and
+ * pointer-flag tables live in malloc memory for the process lifetime (the
+ * object header references them without tracing), so they can never dangle;
+ * the cost is bounded by the number of parsed objects. All syntax errors
+ * are fatal runtime errors, like other runtime failures. */
+
+typedef struct {
+    const char *text;
+    size_t pos;
+    size_t length;
+    int depth;
+} JsonParser;
+
+static void json_fail(JsonParser *parser, const char *message) {
+    char buffer[96];
+    snprintf(buffer, sizeof(buffer), "JSON parse error at offset %zu: %s",
+             parser->pos, message);
+    navascript_runtime_error(buffer);
+}
+
+static void json_skip_ws(JsonParser *parser) {
+    while (parser->pos < parser->length) {
+        char c = parser->text[parser->pos];
+        if (c != ' ' && c != '\t' && c != '\n' && c != '\r') {
+            return;
+        }
+        parser->pos += 1;
+    }
+}
+
+static void json_expect(JsonParser *parser, char expected) {
+    if (parser->pos >= parser->length || parser->text[parser->pos] != expected) {
+        json_fail(parser, "unexpected character");
+    }
+    parser->pos += 1;
+}
+
+static void json_append_utf8(char *buffer, size_t *out, unsigned code) {
+    if (code < 0x80) {
+        buffer[(*out)++] = (char)code;
+    } else if (code < 0x800) {
+        buffer[(*out)++] = (char)(0xC0 | (code >> 6));
+        buffer[(*out)++] = (char)(0x80 | (code & 0x3F));
+    } else if (code < 0x10000) {
+        buffer[(*out)++] = (char)(0xE0 | (code >> 12));
+        buffer[(*out)++] = (char)(0x80 | ((code >> 6) & 0x3F));
+        buffer[(*out)++] = (char)(0x80 | (code & 0x3F));
+    } else {
+        buffer[(*out)++] = (char)(0xF0 | (code >> 18));
+        buffer[(*out)++] = (char)(0x80 | ((code >> 12) & 0x3F));
+        buffer[(*out)++] = (char)(0x80 | ((code >> 6) & 0x3F));
+        buffer[(*out)++] = (char)(0x80 | (code & 0x3F));
+    }
+}
+
+static unsigned json_hex4(JsonParser *parser) {
+    unsigned value = 0;
+    for (int i = 0; i < 4; ++i) {
+        if (parser->pos >= parser->length) {
+            json_fail(parser, "truncated \\u escape");
+        }
+        char c = parser->text[parser->pos++];
+        value *= 16;
+        if (c >= '0' && c <= '9') {
+            value += (unsigned)(c - '0');
+        } else if (c >= 'a' && c <= 'f') {
+            value += (unsigned)(c - 'a' + 10);
+        } else if (c >= 'A' && c <= 'F') {
+            value += (unsigned)(c - 'A' + 10);
+        } else {
+            json_fail(parser, "invalid \\u escape");
+        }
+    }
+    return value;
+}
+
+/* Parse a string starting at the opening quote. Returns a GC buffer (or a
+ * malloc buffer when `malloc_into` is set, for object key tables). */
+static char *json_parse_string(JsonParser *parser, int malloc_into) {
+    json_expect(parser, '"');
+    size_t capacity = 32;
+    size_t out = 0;
+    char *buffer = (char *)malloc(capacity);
+    if (buffer == NULL) {
+        navascript_runtime_error("navascript: out of memory");
+    }
+    for (;;) {
+        if (parser->pos >= parser->length) {
+            free(buffer);
+            json_fail(parser, "unterminated string");
+        }
+        unsigned char c = (unsigned char)parser->text[parser->pos++];
+        if (c == '"') {
+            break;
+        }
+        if (c < 0x20) {
+            free(buffer);
+            json_fail(parser, "control character in string");
+        }
+        if (out + 5 > capacity) {
+            capacity *= 2;
+            char *grown = (char *)realloc(buffer, capacity);
+            if (grown == NULL) {
+                free(buffer);
+                navascript_runtime_error("navascript: out of memory");
+            }
+            buffer = grown;
+        }
+        if (c != '\\') {
+            buffer[out++] = (char)c;
+            continue;
+        }
+        if (parser->pos >= parser->length) {
+            free(buffer);
+            json_fail(parser, "unterminated escape");
+        }
+        char escape = parser->text[parser->pos++];
+        switch (escape) {
+        case '"': buffer[out++] = '"'; break;
+        case '\\': buffer[out++] = '\\'; break;
+        case '/': buffer[out++] = '/'; break;
+        case 'b': buffer[out++] = '\b'; break;
+        case 'f': buffer[out++] = '\f'; break;
+        case 'n': buffer[out++] = '\n'; break;
+        case 'r': buffer[out++] = '\r'; break;
+        case 't': buffer[out++] = '\t'; break;
+        case 'u': {
+            unsigned code = json_hex4(parser);
+            if (code >= 0xD800 && code <= 0xDBFF
+                && parser->pos + 1 < parser->length
+                && parser->text[parser->pos] == '\\'
+                && parser->text[parser->pos + 1] == 'u') {
+                parser->pos += 2;
+                unsigned low = json_hex4(parser);
+                if (low >= 0xDC00 && low <= 0xDFFF) {
+                    code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                } else {
+                    code = 0xFFFD;
+                }
+            } else if (code >= 0xD800 && code <= 0xDFFF) {
+                code = 0xFFFD;
+            }
+            json_append_utf8(buffer, &out, code);
+            break;
+        }
+        default:
+            free(buffer);
+            json_fail(parser, "invalid escape");
+            break;
+        }
+    }
+    buffer[out] = '\0';
+    if (malloc_into) {
+        return buffer;
+    }
+    char *result = (char *)navascript_alloc(out + 1);
+    memcpy(result, buffer, out + 1);
+    free(buffer);
+    return result;
+}
+
+static NavaScriptValue *json_parse_value(JsonParser *parser);
+
+static void json_expect_literal(JsonParser *parser, const char *literal) {
+    size_t length = strlen(literal);
+    if (parser->pos + length > parser->length
+        || memcmp(parser->text + parser->pos, literal, length) != 0) {
+        json_fail(parser, "invalid literal");
+    }
+    parser->pos += length;
+}
+
+static NavaScriptValue *json_parse_array(JsonParser *parser) {
+    json_expect(parser, '[');
+    NavaScriptValue **items = NULL;
+    size_t count = 0;
+    size_t capacity = 0;
+    json_skip_ws(parser);
+    if (parser->pos < parser->length && parser->text[parser->pos] == ']') {
+        parser->pos += 1;
+    } else {
+        for (;;) {
+            NavaScriptValue *item = json_parse_value(parser);
+            if (count == capacity) {
+                capacity = capacity == 0 ? 8 : capacity * 2;
+                NavaScriptValue **grown = (NavaScriptValue **)realloc(
+                    items, capacity * sizeof(NavaScriptValue *));
+                if (grown == NULL) {
+                    free(items);
+                    navascript_runtime_error("navascript: out of memory");
+                }
+                items = grown;
+            }
+            items[count++] = item;
+            json_skip_ws(parser);
+            if (parser->pos < parser->length && parser->text[parser->pos] == ',') {
+                parser->pos += 1;
+                continue;
+            }
+            json_expect(parser, ']');
+            break;
+        }
+    }
+    NavaScriptArray *array = navascript_array_new((int64_t)count, 1);
+    for (size_t i = 0; i < count; ++i) {
+        navascript_array_set_ptr(array, (int64_t)i, items[i]);
+    }
+    free(items);
+    return navascript_box_parsed_array(array);
+}
+
+static NavaScriptValue *json_parse_object(JsonParser *parser) {
+    json_expect(parser, '{');
+    char **keys = NULL;
+    NavaScriptValue **values = NULL;
+    size_t count = 0;
+    size_t capacity = 0;
+    json_skip_ws(parser);
+    if (parser->pos < parser->length && parser->text[parser->pos] == '}') {
+        parser->pos += 1;
+    } else {
+        for (;;) {
+            json_skip_ws(parser);
+            char *key = json_parse_string(parser, 1);
+            json_skip_ws(parser);
+            json_expect(parser, ':');
+            NavaScriptValue *value = json_parse_value(parser);
+            if (count == capacity) {
+                capacity = capacity == 0 ? 8 : capacity * 2;
+                char **grown_keys = (char **)realloc(keys, capacity * sizeof(char *));
+                NavaScriptValue **grown_values = (NavaScriptValue **)realloc(
+                    values, capacity * sizeof(NavaScriptValue *));
+                if (grown_keys == NULL || grown_values == NULL) {
+                    free(keys);
+                    free(values);
+                    navascript_runtime_error("navascript: out of memory");
+                }
+                keys = grown_keys;
+                values = grown_values;
+            }
+            keys[count] = key;
+            values[count] = value;
+            ++count;
+            json_skip_ws(parser);
+            if (parser->pos < parser->length && parser->text[parser->pos] == ',') {
+                parser->pos += 1;
+                continue;
+            }
+            json_expect(parser, '}');
+            break;
+        }
+    }
+    size_t names_bytes = 1;
+    for (size_t i = 0; i < count; ++i) {
+        names_bytes += strlen(keys[i]) + 1;
+    }
+    char *names = (char *)malloc(names_bytes);
+    uint8_t *flags = (uint8_t *)malloc(count == 0 ? 1 : count);
+    if (names == NULL || flags == NULL) {
+        free(keys);
+        free(values);
+        navascript_runtime_error("navascript: out of memory");
+    }
+    char *cursor = names;
+    for (size_t i = 0; i < count; ++i) {
+        size_t key_length = strlen(keys[i]);
+        memcpy(cursor, keys[i], key_length + 1);
+        cursor += key_length + 1;
+        flags[i] = 1;
+    }
+    NavaScriptObject *object = navascript_object_new((int64_t)count, names, flags);
+    for (size_t i = 0; i < count; ++i) {
+        navascript_object_set_ptr(object, (int64_t)i, values[i]);
+        free(keys[i]);
+    }
+    free(keys);
+    free(values);
+    return navascript_box_parsed_object(object);
+}
+
+static NavaScriptValue *json_parse_value(JsonParser *parser) {
+    if (++parser->depth > 512) {
+        json_fail(parser, "nesting too deep");
+    }
+    json_skip_ws(parser);
+    NavaScriptValue *result = NULL;
+    if (parser->pos >= parser->length) {
+        json_fail(parser, "unexpected end of input");
+    }
+    char c = parser->text[parser->pos];
+    if (c == '{') {
+        result = json_parse_object(parser);
+    } else if (c == '[') {
+        result = json_parse_array(parser);
+    } else if (c == '"') {
+        result = navascript_box_string(json_parse_string(parser, 0));
+    } else if (c == 't') {
+        json_expect_literal(parser, "true");
+        result = navascript_box_bool(1);
+    } else if (c == 'f') {
+        json_expect_literal(parser, "false");
+        result = navascript_box_bool(0);
+    } else if (c == 'n') {
+        json_expect_literal(parser, "null");
+        result = navascript_box_null();
+    } else if (c == '-' || (c >= '0' && c <= '9')) {
+        char *end = NULL;
+        double number = strtod(parser->text + parser->pos, &end);
+        if (end == parser->text + parser->pos) {
+            json_fail(parser, "invalid number");
+        }
+        parser->pos = (size_t)(end - parser->text);
+        result = navascript_box_number(number);
+    } else {
+        json_fail(parser, "unexpected character");
+    }
+    --parser->depth;
+    return result;
+}
+
+NavaScriptValue *navascript_json_parse(const char *text) {
+    if (text == NULL) {
+        navascript_runtime_error("JSON.parse: null string");
+    }
+    JsonParser parser = {text, 0, strlen(text), 0};
+    NavaScriptValue *result = json_parse_value(&parser);
+    json_skip_ws(&parser);
+    if (parser.pos != parser.length) {
+        json_fail(&parser, "trailing characters after value");
+    }
+    return result;
 }

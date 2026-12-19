@@ -28,7 +28,7 @@ completed task. Anything marked `[~]` or `[!]` should have a note in the
 | Phase 4 — Native backend | [x] Complete |
 | Phase 5 — Runtime | [x] Complete (closures/exceptions deferred, ADR-0015) |
 | Phase 6 — Language expansion | [x] Complete (loops + jumps, operators, arrows, optional chaining, bigint, optional calls, generics, classes, unions, modules, closures, exceptions, async/await; exit suite delivered in Phase 7) |
-| Phase 7 — Compatibility | [x] Complete (35-case corpus, measured report, 26/26 executed cases pass) |
+| Phase 7 — Compatibility | [x] Complete (38-case corpus, measured report, 29/29 executed cases pass) |
 | Phase 8 — Optimization | [x] Complete (IR passes, LLVM pipelines, escape analysis, 4-benchmark report) |
 | Pre-bootstrap audit | [x] Complete (provable bugs fixed, stdlib/argv/file I/O added, gaps recorded) |
 | Phase 8.1 — Representation hardening | [x] Complete (tagged any/unions, precise GC (ADR-0036), per-file diagnostics) |
@@ -229,15 +229,16 @@ limitations for every milestone.
   `examples/closures.ns`, `examples/exceptions.ns` and
   `examples/async_await.ns` run natively.
 - **Exit condition:** larger compatibility suite passes — delivered by the
-  Phase 7 corpus (35 cases, 26 executed, 0 failures).
+  Phase 7 corpus (38 cases, 29 executed, 0 failures).
 
 ### Phase 7 — Compatibility
 - [x] Harness against official `tsc` + Node — `scripts/compat.py` (CLI),
   `scripts/compat_core.py` (discovery/execution/classification) and
   `scripts/compat_report.py` (deterministic Markdown)
-- [x] Type checking / inference / runtime behavior tests — 22 `match` cases
+- [x] Type checking / inference / runtime behavior tests — 25 `match` cases
   (12 at Phase 7 exit; `float_format` joined them when ADR-0037 aligned number
-  formatting with Node, and ADR-0039's spec-completion items added the rest)
+  formatting with Node, ADR-0039's spec-completion items added more, and
+  ADR-0040's stdlib cases completed the set)
   spanning arithmetic, strings, collections,
   functions/recursion, control flow, structural types, classes, generics,
   closures, exceptions and async/await
@@ -313,7 +314,7 @@ limitations for every milestone.
 - [x] Rust compiler remains functional throughout
 - **Current evidence:** `tests/selfhost/lexer.rs` compiles
   `selfhost/lexer_main.ns` natively and compares its deterministic token/error
-  dump with Rust `navascript_lexer::tokenize` on 34 targeted inputs and all 90
+  dump with Rust `navascript_lexer::tokenize` on 34 targeted inputs and all 96
   repository `.ns` files under `examples/`, `benchmarks/`, `selfhost/` and
   `tests/compatibility/corpus/`; `cargo test --workspace` (305 passed) and the
   runtime Unicode classification assertions succeed.
@@ -1280,6 +1281,28 @@ limitations for every milestone.
   precision bigint (i64 by documented scope). Documented divergences added:
   strict `null === undefined`, switch discriminant narrowing, async methods.
 - Verified: fmt, clippy `-D warnings`, `cargo test --workspace` (343
+  passed), 8 + 4 Python harness tests, both `--check` gates.
+
+### 2026-12-18 — Rich standard library (ADR-0040)
+- Implemented the everyday stdlib surface end-to-end (C runtime helpers,
+  checker signatures at member-call sites, IR lowering, codegen ABI): string
+  methods (case, trim, search, slice/substring, repeat, pad, split, replace/
+  replaceAll, charAt, concat), array methods (includes/indexOf/join/slice/
+  concat/push/reverse/at plus callback `map`/`filter`/`forEach`/`some`/
+  `every`/`find`/`reduce` as explicit IR loops), `Object.keys/values/entries`,
+  `JSON.stringify` (descriptor printer over a buffer sink) and `JSON.parse`
+  (recursive descent to tagged boxes, containers under tags 7/8), and numeric
+  globals (`parseInt`/`parseFloat`/`isNaN`/`isFinite`). All probe outputs
+  byte-match Node except documented divergences (non-mutating
+  `push`/`reverse`, ASCII case mapping, byte indexes, element-only callbacks,
+  O(n²) accumulation, sorted object key order).
+- Corpus grows 35 → 38 cases (29 executed: 25 match / 4 differ, 9 skips)
+  with new `string_methods`, `array_methods`, `json` cases; examples
+  `string_methods.ns`, `array_methods.ns`, `json.ns` and native tests added;
+  C unit asserts cover the new runtime helpers at `-O0`/`-O2`. A checker
+  intercept-ordering regression (string/array receiver inference running
+  before Math/Promise intercepts) was caught by the corpus and fixed.
+- Verified: fmt, clippy `-D warnings`, `cargo test --workspace` (346
   passed), 8 + 4 Python harness tests, both `--check` gates.
 
 ---

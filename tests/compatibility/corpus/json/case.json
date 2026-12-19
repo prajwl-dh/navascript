@@ -1,0 +1,6 @@
+{
+  "id": "json",
+  "title": "JSON.stringify and Object utilities",
+  "category": "stdlib",
+  "expect": "match"
+}

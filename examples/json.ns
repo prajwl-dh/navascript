@@ -1,0 +1,14 @@
+// JSON.stringify (descriptor-typed serialization) and JSON.parse (typed
+// boxes: scalars directly, containers as boxed arrays/objects of boxes).
+let obj = { a: 1, b: 2 };
+console.log(JSON.stringify(obj));
+console.log(JSON.stringify([1, 2, 3]));
+console.log(JSON.stringify(["two", "three"]));
+console.log(JSON.stringify("a\"b\nc"));
+console.log(Object.keys(obj).join(","));
+console.log(Object.values(obj).length);
+let parsed: any = JSON.parse("{\"x\": [1, 2.5, \"three\", true, null]}");
+console.log(tag_of(parsed));
+console.log(JSON.stringify(parsed));
+let round_trip: any = JSON.parse(JSON.stringify(obj));
+console.log(JSON.stringify(round_trip));

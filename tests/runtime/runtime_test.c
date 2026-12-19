@@ -69,6 +69,37 @@ int navascript_runtime_test_main(void) {
     /* Fractional code points name no character and must not truncate. */
     assert(navascript_char_class(65.5) == 0.0);
 
+    /* Stdlib string methods. */
+    assert(strcmp(navascript_str_to_upper("aBc9"), "ABC9") == 0);
+    assert(strcmp(navascript_str_to_lower("AbC9"), "abc9") == 0);
+    assert(strcmp(navascript_str_trim_both("  x  "), "x") == 0);
+    assert(strcmp(navascript_str_trim_start("  x  "), "x  ") == 0);
+    assert(strcmp(navascript_str_trim_end("  x  "), "  x") == 0);
+    assert(navascript_str_includes("hello", "ell", 0.0));
+    assert(!navascript_str_includes("hello", "ell", 2.0));
+    assert(navascript_str_starts_with("hello", "he", 0.0));
+    assert(navascript_str_ends_with("hello", "lo", INFINITY));
+    assert(navascript_str_index_of_from("hello o", "o", 5.0) == 6.0);
+    assert(strcmp(navascript_str_substring("hello", 3.0, 1.0), "el") == 0);
+    assert(strcmp(navascript_str_repeat("ab", 3.0), "ababab") == 0);
+    assert(strcmp(navascript_str_pad_start("5", 3.0, "0"), "005") == 0);
+    assert(strcmp(navascript_str_pad_end("5", 4.0, "xy"), "5xyx") == 0);
+    assert(strcmp(navascript_str_replace("hello", "l", "L"), "heLlo") == 0);
+    assert(strcmp(navascript_str_replace_all("hello", "l", "L"), "heLLo") == 0);
+    assert(strcmp(navascript_str_char_at("hello", 1.0), "e") == 0);
+    assert(strcmp(navascript_str_char_at("hello", 99.0), "") == 0);
+    {
+        NavaScriptArray *parts = navascript_str_split("a,b,,c", ",");
+        assert(navascript_array_length(parts) == 4);
+        assert(strcmp((const char *)navascript_array_get_ptr(parts, 2), "") == 0);
+    }
+    assert(navascript_parse_int("42px") == 42.0);
+    assert(navascript_parse_int("0x1F") == 31.0);
+    assert(isnan(navascript_parse_int("nope")));
+    assert(navascript_parse_float("2.5x") == 2.5);
+    assert(navascript_is_nan(NAN));
+    assert(!navascript_is_finite(INFINITY));
+
     /* Unicode flags: 1 whitespace, 2 alphabetic, 4 numeric. */
     assert(navascript_char_class(' ') == 1.0);
     assert(navascript_char_class('\t') == 1.0);
@@ -115,6 +146,22 @@ int navascript_runtime_test_main(void) {
     assert(navascript_array_get_f64(numbers, 0) == 3.5);
     assert(navascript_array_length(numbers) == 2);
 
+    /* Stdlib array methods over the unrooted fixture arrays (asserted
+     * immediately, before any later collection can reclaim them). */
+    assert(strcmp(navascript_array_join_f64(numbers, "-"), "3.5-8") == 0);
+    assert(navascript_array_includes_f64(numbers, 8.0));
+    assert(navascript_array_index_of_f64(numbers, 3.5) == 0.0);
+    assert(navascript_array_index_of_f64(numbers, 9.0) == -1.0);
+    {
+        NavaScriptArray *sliced = navascript_array_slice(numbers, -1.0, INFINITY);
+        assert(navascript_array_length(sliced) == 1);
+        assert(navascript_array_get_f64(sliced, 0) == 8.0);
+        NavaScriptArray *joined = navascript_array_concat(numbers, sliced);
+        assert(navascript_array_length(joined) == 3);
+        NavaScriptArray *reversed = navascript_array_reverse(numbers);
+        assert(navascript_array_get_f64(reversed, 0) == 8.0);
+    }
+
     NavaScriptArray *flags = navascript_array_new(2, 0);
     navascript_array_set_bool(flags, 1, 1);
     assert(navascript_array_get_bool(flags, 0) == 0);
@@ -133,6 +180,12 @@ int navascript_runtime_test_main(void) {
     NavaScriptArray *bigints = navascript_array_new(1, 0);
     navascript_array_set_i64(bigints, 0, 123);
     assert(navascript_array_get_i64(bigints, 0) == 123);
+    {
+        NavaScriptArray *pushed = navascript_array_push_i64(bigints, -5);
+        assert(navascript_array_length(pushed) == 2);
+        assert(navascript_array_length(bigints) == 1);
+        assert(navascript_array_get_i64(pushed, 1) == -5);
+    }
     static const uint8_t bigint_flags[1] = {0};
     NavaScriptObject *boxed = navascript_object_new(1, "v\0", bigint_flags);
     navascript_object_set_i64(boxed, 0, -7);

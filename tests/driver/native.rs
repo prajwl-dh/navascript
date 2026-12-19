@@ -754,6 +754,63 @@ fn overloads_run_natively() {
     let _ = std::fs::remove_file(binary);
 }
 
+#[test]
+fn string_methods_run_natively() {
+    let Some(binary) = compile("string_methods.ns", "string-methods", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary).output().expect("run string methods");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "Hello, World\n14\nABC\nabc\ntrue\nfalse\ntrue\ntrue\n7\nel\nlo\nel\n\
+         ababab\n005\n5xy\n3\nb\nheLlo\nheLLo\ne\ntrue\nab3c\n42\n31\nNaN\n2.5\ntrue\nfalse\n"
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn array_methods_run_natively() {
+    let Some(binary) = compile("array_methods.ns", "array-methods", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary).output().expect("run array methods");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "true\n2\n3-1-2\n2\n4\n3,1,2,9\n3\n2,1,3\n2\nundefined\n6,2,4\n3,2\n6\n\
+         true\ntrue\n1\nundefined\n3\n1\n2\ntrue\n0\n"
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn json_runs_natively() {
+    let Some(binary) = compile("json.ns", "json", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary).output().expect("run json");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "{\"a\":1,\"b\":2}\n[1,2,3]\n[\"two\",\"three\"]\n\"a\\\"b\\nc\"\n\
+         a,b\n2\n8\n{\"x\":[1,2.5,\"three\",true,null]}\n{\"a\":1,\"b\":2}\n"
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
 fn gc_expected_output() -> &'static str {
     "alive\nkept\nbeta\nalpha\nhello pre-world\nalpha|beta\nparam:beta\nitem-2-tail\nababab\ntrue\nalive\n"
 }

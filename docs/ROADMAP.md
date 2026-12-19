@@ -336,8 +336,8 @@ deferred by ADR-0015; they are not Phase 5 tasks.
   the measured report lives in `docs/COMPATIBILITY_REPORT.md`.
 
 **Tests**
-- Reproducible corpus run with pass/fail/skip counts — 26 executed cases
-  (22 `match`, 4 `differ`), 9 declared skips, 0 failures; `tests/compatibility/`
+- Reproducible corpus run with pass/fail/skip counts — 29 executed cases
+  (25 `match`, 4 `differ`), 9 declared skips, 0 failures; `tests/compatibility/`
   holds 3 Rust and 8 Python harness tests.
 - Known-difference tests documenting intentional divergences — each pins the
   measured Node output and the expected NavaScript outcome.

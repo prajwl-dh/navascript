@@ -72,7 +72,7 @@ dependency-free leaf shared with the type checker and IR lowering.
 | Codegen | `compiler/codegen/` | IR → textual LLVM IR; no LLVM bindings (ADR-0004) | ir |
 | Build | `compiler/driver/src/build.rs` | llc/clang invocation, host triple query | codegen, external tools |
 | Driver | `compiler/driver/` | CLI, orchestration, link invocation | all above |
-| Runtime | `runtime/` | Precise typed mark-sweep GC with automatic/explicit collection (ADR-0033/0036), tagged values, bigint helpers, strings, arrays, objects, stdlib I/O (`io/`), Unicode classification (`unicode/`) and console; closure environments reuse the object ABI (ADR-0027) | codegen ABI contract |
+| Runtime | `runtime/` | Precise typed mark-sweep GC with automatic/explicit collection (ADR-0033/0036), tagged values, bigint helpers, strings, arrays, objects, stdlib I/O (`io/`), Unicode classification (`unicode/`), stack guard (`stack/`), Math helpers (`math/`), string/array methods and JSON (`strings/`, `arrays/`, `io/`, `console/`, ADR-0040); closure environments reuse the object ABI (ADR-0027) | codegen ABI contract |
 | Tests | `tests/` | Tests for every public interface, plus the Phase 7 tsc/Node compatibility corpus | — |
 
 All tests live in the top-level `tests/` tree (ADR-0012); each module has a

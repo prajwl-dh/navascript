@@ -28,7 +28,7 @@ fn nullable_inner(ty: &Type) -> Option<Type> {
 
 /// `T | undefined`: the result type of an optional access on a nullable
 /// receiver (JavaScript yields `undefined` on the null path).
-fn with_undefined(ty: Type) -> Type {
+pub(super) fn with_undefined(ty: Type) -> Type {
     match ty {
         Type::Undefined => Type::Undefined,
         Type::Union(mut members) => {

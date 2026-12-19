@@ -147,6 +147,34 @@ impl<'a> Checker<'a> {
                 type_args,
                 ..
             } => {
+                // Stdlib member methods and Object/JSON statics: precise
+                // signatures from the receiver type (see helpers below).
+                // User bindings named JSON/Object win via the lookup checks.
+                if let ExprKind::Member {
+                    object, property, ..
+                } = &callee.kind
+                {
+                    let object_name = match &object.kind {
+                        ExprKind::Ident(name) => Some(name.as_str()),
+                        _ => None,
+                    };
+                    if object_name == Some("JSON")
+                        && self.symbols.lookup("JSON").is_none()
+                        && matches!(property.as_str(), "stringify" | "parse")
+                    {
+                        let result = self.infer_json_method(property, args, expr.span);
+                        self.types.insert(expr.span, result.clone());
+                        return result;
+                    }
+                    if object_name == Some("Object")
+                        && self.symbols.lookup("Object").is_none()
+                        && matches!(property.as_str(), "keys" | "values" | "entries")
+                    {
+                        let result = self.infer_object_util(property, args, expr.span);
+                        self.types.insert(expr.span, result.clone());
+                        return result;
+                    }
+                }
                 // `Math` object: intercepted like `Promise` below; user
                 // bindings named `Math` win via the lookup check.
                 if let ExprKind::Member {
@@ -189,6 +217,29 @@ impl<'a> Checker<'a> {
                             self.types.insert(expr.span, result.clone());
                             return result;
                         }
+                    }
+                }
+                // String/Array member methods: receiver-type dispatch happens
+                // after the Ident-based Math/Promise intercepts above, whose
+                // receivers must not be pre-inferred.
+                if let ExprKind::Member {
+                    object, property, ..
+                } = &callee.kind
+                {
+                    let object_ty = resolve_named_type(&self.infer_expr(object), &self.aliases);
+                    match &object_ty {
+                        Type::String if is_string_method(property) => {
+                            let result = self.infer_string_method(property, args, expr.span);
+                            self.types.insert(expr.span, result.clone());
+                            return result;
+                        }
+                        Type::Array(inner) if is_array_method(property) => {
+                            let inner = (**inner).clone();
+                            let result = self.infer_array_method(property, &inner, args, expr.span);
+                            self.types.insert(expr.span, result.clone());
+                            return result;
+                        }
+                        _ => {}
                     }
                 }
                 let (name, callee_ty, method_target) = match &callee.kind {
@@ -492,6 +543,436 @@ impl<'a> Checker<'a> {
         match *ret {
             Type::Promise(flattened) => Type::Promise(flattened),
             other => Type::Promise(Box::new(other)),
+        }
+    }
+}
+
+pub(super) fn is_string_method(property: &str) -> bool {
+    matches!(
+        property,
+        "toUpperCase"
+            | "toLowerCase"
+            | "trim"
+            | "trimStart"
+            | "trimEnd"
+            | "includes"
+            | "startsWith"
+            | "endsWith"
+            | "indexOf"
+            | "slice"
+            | "substring"
+            | "repeat"
+            | "padStart"
+            | "padEnd"
+            | "split"
+            | "replace"
+            | "replaceAll"
+            | "charAt"
+            | "concat"
+    )
+}
+
+pub(super) fn is_array_method(property: &str) -> bool {
+    matches!(
+        property,
+        "includes"
+            | "indexOf"
+            | "join"
+            | "slice"
+            | "concat"
+            | "push"
+            | "reverse"
+            | "at"
+            | "map"
+            | "filter"
+            | "forEach"
+            | "some"
+            | "every"
+            | "find"
+            | "reduce"
+    )
+}
+
+impl<'a> Checker<'a> {
+    fn method_arity(&mut self, args: &[Expr], min: usize, max: usize, span: Span, what: &str) {
+        if args.len() < min || args.len() > max {
+            let expected = if min == max {
+                format!("expected {min} arguments")
+            } else {
+                format!("expected between {min} and {max} arguments")
+            };
+            self.error(format!("{what}: {expected}, found {}", args.len()), span);
+        }
+    }
+
+    fn expect_number_arg(&mut self, arg: &Expr, what: &str) {
+        let ty = self.infer_expr(arg);
+        if !is_assignable(&Type::Number, &ty, &self.aliases) {
+            self.error(
+                format!("{what} argument must be a number, found '{}'", ty.display()),
+                arg.span,
+            );
+        }
+    }
+
+    fn expect_string_arg(&mut self, arg: &Expr, what: &str) {
+        let ty = self.infer_expr(arg);
+        if !is_assignable(&Type::String, &ty, &self.aliases) {
+            self.error(
+                format!("{what} argument must be a string, found '{}'", ty.display()),
+                arg.span,
+            );
+        }
+    }
+
+    /// Validate a callback argument: must be a function declaring exactly
+    /// `expected` parameters. Returns (params, ret) when usable.
+    fn callback_sig(
+        &mut self,
+        arg: &Expr,
+        expected: usize,
+        what: &str,
+    ) -> Option<(Vec<Type>, Type)> {
+        let ty = resolve_named_type(&self.infer_expr(arg), &self.aliases);
+        match ty {
+            Type::Function { params, ret } => {
+                if params.len() != expected {
+                    self.error(
+                        format!(
+                            "{what} callback must declare exactly {expected} parameter(s), found {}",
+                            params.len()
+                        ),
+                        arg.span,
+                    );
+                }
+                Some((params, *ret))
+            }
+            Type::Error | Type::Unknown => None,
+            other => {
+                self.error(
+                    format!(
+                        "{what} requires a function callback, found '{}'",
+                        other.display()
+                    ),
+                    arg.span,
+                );
+                None
+            }
+        }
+    }
+
+    fn check_callback_param(&mut self, arg: &Expr, param: &Type, actual: &Type, what: &str) {
+        if !is_assignable(param, actual, &self.aliases) {
+            self.error(
+                format!(
+                    "{what} callback parameter has type '{}', cannot accept '{}'",
+                    param.display(),
+                    actual.display()
+                ),
+                arg.span,
+            );
+        }
+    }
+
+    fn infer_string_method(&mut self, property: &str, args: &[Expr], span: Span) -> Type {
+        let what = property;
+        match property {
+            "toUpperCase" | "toLowerCase" | "trim" | "trimStart" | "trimEnd" => {
+                self.method_arity(args, 0, 0, span, what);
+                for arg in args {
+                    self.infer_expr(arg);
+                }
+                Type::String
+            }
+            "includes" | "startsWith" | "endsWith" | "indexOf" => {
+                self.method_arity(args, 1, 2, span, what);
+                if let Some(arg) = args.first() {
+                    self.expect_string_arg(arg, what);
+                }
+                if let Some(arg) = args.get(1) {
+                    self.expect_number_arg(arg, what);
+                }
+                for arg in &args[2.min(args.len())..] {
+                    self.infer_expr(arg);
+                }
+                if property == "indexOf" {
+                    Type::Number
+                } else {
+                    Type::Boolean
+                }
+            }
+            "slice" | "substring" => {
+                self.method_arity(args, 0, 2, span, what);
+                for arg in args {
+                    self.expect_number_arg(arg, what);
+                }
+                Type::String
+            }
+            "repeat" | "charAt" => {
+                self.method_arity(args, 1, 1, span, what);
+                if let Some(arg) = args.first() {
+                    self.expect_number_arg(arg, what);
+                }
+                Type::String
+            }
+            "padStart" | "padEnd" => {
+                self.method_arity(args, 1, 2, span, what);
+                if let Some(arg) = args.first() {
+                    self.expect_number_arg(arg, what);
+                }
+                if let Some(arg) = args.get(1) {
+                    self.expect_string_arg(arg, what);
+                }
+                Type::String
+            }
+            "split" => {
+                self.method_arity(args, 1, 1, span, what);
+                if let Some(arg) = args.first() {
+                    self.expect_string_arg(arg, what);
+                }
+                Type::Array(Box::new(Type::String))
+            }
+            "replace" | "replaceAll" => {
+                self.method_arity(args, 2, 2, span, what);
+                for arg in args {
+                    self.expect_string_arg(arg, what);
+                }
+                Type::String
+            }
+            "concat" => {
+                for arg in args {
+                    let ty = self.infer_expr(arg);
+                    if !is_assignable(&Type::String, &ty, &self.aliases)
+                        && !is_assignable(&Type::Number, &ty, &self.aliases)
+                    {
+                        self.error(
+                            format!(
+                                "concat arguments must be strings or numbers, found '{}'",
+                                ty.display()
+                            ),
+                            arg.span,
+                        );
+                    }
+                }
+                Type::String
+            }
+            _ => Type::Error,
+        }
+    }
+
+    fn infer_array_method(
+        &mut self,
+        property: &str,
+        inner: &Type,
+        args: &[Expr],
+        span: Span,
+    ) -> Type {
+        let array_of = |ty: Type| Type::Array(Box::new(ty));
+        match property {
+            "includes" | "indexOf" => {
+                self.method_arity(args, 1, 1, span, property);
+                if let Some(arg) = args.first() {
+                    let ty = self.infer_expr(arg);
+                    if !is_assignable(inner, &ty, &self.aliases) {
+                        self.error(
+                            format!(
+                                "{property} argument has type '{}', expected '{}'",
+                                ty.display(),
+                                inner.display()
+                            ),
+                            arg.span,
+                        );
+                    }
+                }
+                if property == "includes" {
+                    Type::Boolean
+                } else {
+                    Type::Number
+                }
+            }
+            "join" => {
+                self.method_arity(args, 0, 1, span, property);
+                if let Some(arg) = args.first() {
+                    self.expect_string_arg(arg, property);
+                }
+                if matches!(
+                    inner,
+                    Type::Array(_) | Type::Object(_) | Type::ClassInstance { .. }
+                ) {
+                    self.error("join requires scalar or string elements".to_owned(), span);
+                }
+                Type::String
+            }
+            "slice" => {
+                self.method_arity(args, 0, 2, span, property);
+                for arg in args {
+                    self.expect_number_arg(arg, property);
+                }
+                array_of(inner.clone())
+            }
+            "concat" => {
+                for arg in args {
+                    let ty = resolve_named_type(&self.infer_expr(arg), &self.aliases);
+                    if !is_assignable(&array_of(inner.clone()), &ty, &self.aliases) {
+                        self.error(
+                            format!(
+                                "concat argument has type '{}', expected '{}'",
+                                ty.display(),
+                                array_of(inner.clone()).display()
+                            ),
+                            arg.span,
+                        );
+                    }
+                }
+                array_of(inner.clone())
+            }
+            "push" => {
+                self.method_arity(args, 1, 1, span, property);
+                if let Some(arg) = args.first() {
+                    let ty = self.infer_expr(arg);
+                    if !is_assignable(inner, &ty, &self.aliases) {
+                        self.error(
+                            format!(
+                                "push argument has type '{}', expected '{}'",
+                                ty.display(),
+                                inner.display()
+                            ),
+                            arg.span,
+                        );
+                    }
+                }
+                array_of(inner.clone())
+            }
+            "reverse" => {
+                self.method_arity(args, 0, 0, span, property);
+                for arg in args {
+                    self.infer_expr(arg);
+                }
+                array_of(inner.clone())
+            }
+            "at" => {
+                self.method_arity(args, 1, 1, span, property);
+                if let Some(arg) = args.first() {
+                    self.expect_number_arg(arg, property);
+                }
+                super::optional::with_undefined(inner.clone())
+            }
+            "map" => {
+                self.method_arity(args, 1, 1, span, property);
+                let Some(arg) = args.first() else {
+                    return Type::Error;
+                };
+                match self.callback_sig(arg, 1, property) {
+                    Some((params, ret)) => {
+                        if let Some(first) = params.first() {
+                            self.check_callback_param(arg, first, inner, property);
+                        }
+                        array_of(ret)
+                    }
+                    None => Type::Error,
+                }
+            }
+            "filter" | "forEach" | "some" | "every" | "find" => {
+                self.method_arity(args, 1, 1, span, property);
+                let Some(arg) = args.first() else {
+                    return Type::Error;
+                };
+                match self.callback_sig(arg, 1, property) {
+                    Some((params, _)) => {
+                        if let Some(first) = params.first() {
+                            self.check_callback_param(arg, first, inner, property);
+                        }
+                        match property {
+                            "filter" => array_of(inner.clone()),
+                            "forEach" => Type::Void,
+                            "find" => super::optional::with_undefined(inner.clone()),
+                            _ => Type::Boolean,
+                        }
+                    }
+                    None => Type::Error,
+                }
+            }
+            "reduce" => {
+                self.method_arity(args, 2, 2, span, property);
+                let (Some(callback), Some(init)) = (args.first(), args.get(1)) else {
+                    return Type::Error;
+                };
+                let init_ty = self.infer_expr(init);
+                match self.callback_sig(callback, 2, property) {
+                    Some((params, ret)) => {
+                        if let Some(acc) = params.first() {
+                            self.check_callback_param(callback, acc, &init_ty, property);
+                        }
+                        if let Some(elem) = params.get(1) {
+                            self.check_callback_param(callback, elem, inner, property);
+                        }
+                        if !is_assignable(&init_ty, &ret, &self.aliases) {
+                            self.error(
+                                format!(
+                                    "reduce callback returns '{}', expected '{}' (the accumulator type)",
+                                    ret.display(),
+                                    init_ty.display()
+                                ),
+                                callback.span,
+                            );
+                        }
+                        init_ty
+                    }
+                    None => Type::Error,
+                }
+            }
+            _ => Type::Error,
+        }
+    }
+
+    fn infer_json_method(&mut self, property: &str, args: &[Expr], span: Span) -> Type {
+        self.method_arity(args, 1, 1, span, property);
+        match property {
+            "stringify" => {
+                for arg in args {
+                    self.infer_expr(arg);
+                }
+                Type::String
+            }
+            _ => {
+                if let Some(arg) = args.first() {
+                    self.expect_string_arg(arg, property);
+                }
+                for arg in &args[1.min(args.len())..] {
+                    self.infer_expr(arg);
+                }
+                Type::Any
+            }
+        }
+    }
+
+    fn infer_object_util(&mut self, property: &str, args: &[Expr], span: Span) -> Type {
+        self.method_arity(args, 1, 1, span, property);
+        if let Some(arg) = args.first() {
+            let ty = resolve_named_type(&self.infer_expr(arg), &self.aliases);
+            let object_like = matches!(
+                ty,
+                Type::Object(_)
+                    | Type::ClassInstance { .. }
+                    | Type::Intersection(_)
+                    | Type::Any
+                    | Type::Unknown
+                    | Type::Error
+            );
+            if !object_like {
+                self.error(
+                    format!(
+                        "Object.{property} requires an object, found '{}'",
+                        ty.display()
+                    ),
+                    arg.span,
+                );
+            }
+        }
+        match property {
+            "keys" => Type::Array(Box::new(Type::String)),
+            "values" => Type::Array(Box::new(Type::Any)),
+            _ => Type::Array(Box::new(Type::Array(Box::new(Type::Any)))),
         }
     }
 }

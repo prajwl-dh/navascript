@@ -105,6 +105,9 @@ expansion items are delivered.
 | Array growth helpers | [x] | `examples/self_host_stdlib.ns` | `array_push_number`, `array_push_string` return a new array |
 | `Math` object | [x] | `examples/math_object.ns`, `tests/driver/native.rs`, `tests/compatibility/corpus/stdlib_math/` | ADR-0039; `max`/`min` (variadic, NaN-propagating), `abs`, `floor`, `ceil`, `round`, `sqrt`, `pow` match Node output byte-for-byte |
 | Promise combinators | [~] | `examples/promise_methods.ns`, `tests/driver/native.rs` | ADR-0039; `Promise.resolve` (flattening), `.then`, `.catch` (pass-through) run synchronously; `Promise.all` and rejection are not provided |
+| String methods | [x] | `examples/string_methods.ns`, `tests/driver/native.rs`, `tests/compatibility/corpus/string_methods/`, `tests/runtime/runtime_test.c` | ADR-0040; case/trim/search/slice/substring/repeat/pad/split/replace/charAt/concat byte-match Node on the corpus probe; ASCII-only case mapping, byte indexes |
+| Array methods | [x] | `examples/array_methods.ns`, `tests/driver/native.rs`, `tests/compatibility/corpus/array_methods/`, `tests/runtime/runtime_test.c` | ADR-0040; includes/indexOf/join/slice/concat/at and callback methods match Node on the corpus probe; `push`/`reverse` return new arrays (documented divergence, excluded from the corpus program) |
+| Object utilities & JSON | [~] | `examples/json.ns`, `tests/driver/native.rs`, `tests/compatibility/corpus/json/` | ADR-0040; `Object.keys/values/entries` (sorted layout order), `JSON.stringify` (compact; undefined/function → `null`), `JSON.parse` → `any` boxes (containers under tags 7/8, round-trip tested); parse errors are fatal |
 
 ## 4. Platform
 
@@ -125,8 +128,8 @@ expansion items are delivered.
 - Outcomes are pass / fail / skipped / blocked; `expect` is `match`, `differ`
   (documented divergence) or `skip` (declared unsupported). Differ cases pin
   the measured Node output and the expected NavaScript outcome.
-- The committed report is `docs/COMPATIBILITY_REPORT.md`: 35 cases, 26 executed
-  (22 `match`, 4 `differ`), 9 skips, 0 failures. Regenerate it with
+- The committed report is `docs/COMPATIBILITY_REPORT.md`: 38 cases, 29 executed
+  (25 `match`, 4 `differ`), 9 skips, 0 failures. Regenerate it with
   `python3 scripts/compat.py`; CI verifies it with `--check`.
 - Re-run on every milestone touching semantics; regressions must be investigated.
 - The reference is the runtime behaviour of tsc-emitted JavaScript. tsc's own

@@ -71,6 +71,12 @@ for the driver's build pipeline.
 | `void navascript_write_file(const char *, const char *)` | write a whole file |
 | `NavaScriptArray *navascript_get_argv(void)` | process arguments as string array |
 | `char *navascript_str_slice(const char *, double, double)` | substring |
+| `char *navascript_str_{to_upper,to_lower,trim_both,trim_start,trim_end}(const char *)` | ASCII case mapping and trimming |
+| `i32 navascript_str_{includes,starts_with,ends_with}(const char *, const char *, double)` | position-aware search predicates |
+| `double navascript_str_index_of_from(const char *, const char *, double)` | indexOf with from-position |
+| `char *navascript_str_{substring,repeat,pad_start,pad_end,replace,replace_all,char_at}(...)` | JavaScript string operations (byte indexes) |
+| `NavaScriptArray *navascript_str_split(const char *, const char *)` | string split into a string array |
+| `double navascript_parse_{int,float}(const char *)`, `i32 navascript_is_{nan,finite}(double)` | numeric conversion globals |
 | `double navascript_str_index_of(const char *, const char *)` | substring search |
 | `double navascript_str_char_code_at(const char *, double)` | byte at index (-1 if absent) |
 | `double navascript_str_compare(const char *, const char *)` | lexicographic ordering |
@@ -102,11 +108,17 @@ for the driver's build pipeline.
 | `navascript_array_set_{f64,i64,bool,ptr}(ptr, i64, value)` | bounds-checked slot write |
 | `navascript_array_get_{f64,i64,bool,ptr}(ptr, i64)` | bounds-checked slot read |
 | `i64 navascript_array_length(ptr)` | array length |
+| `char *navascript_array_join_{f64,i64,bool,ptr}(ptr, const char *)` | typed join |
+| `ptr navascript_array_{slice,concat,reverse}(...)` | generic slot-copying array transforms |
+| `ptr navascript_array_push_{i64,bool}(ptr, value)` | grown arrays (number/string variants live in `io/`) |
+| `i32/double navascript_array_{includes,index_of}_{f64,i64,bool,ptr,str}(...)` | typed search (`ptr` = identity, `str` = content) |
 | `ptr navascript_object_new(i64, ptr, ptr)` | object with NUL-separated field-name table and pointer mask |
 | `navascript_object_set_{f64,i64,bool,ptr}(ptr, i64, value)` | bounds-checked field write |
 | `navascript_object_get_{f64,i64,bool,ptr}(ptr, i64)` | bounds-checked field read |
 | `navascript_console_log_{f64,i64,bool,str}(value)` | stdout printing of scalar values |
 | `void navascript_console_log_value(void *, const char *)` | descriptor-driven printing of arrays, objects, functions and tagged values (ADR-0037) |
+| `char *navascript_json_stringify(void *, const char *)` | compact JSON serialization over the descriptor printer (ADR-0040) |
+| `NavaScriptValue *navascript_json_parse(const char *)` | JSON text to tagged boxes (containers under tags 7/8; fatal on syntax errors) |
 
 Field names are stored for future reflection/debugging; field access by the
 compiler uses the index in the inferred type's sorted field list. Bounds are
@@ -116,7 +128,7 @@ checked on every access.
 
 `tests/runtime/runtime_test.c` is compiled by `clang` at `-O0` and `-O2` and
 run by `tests/runtime/runtime.rs`; it covers 16-byte alignment, strings,
-number coercion and JavaScript number formatting, truthiness, substring/char-code bounds, array/object slot access
+number coercion and JavaScript number formatting, truthiness, stdlib string/array helpers, substring/char-code bounds, array/object slot access
 (including bigint slots), bigint div/mod/pow, cross-slot isolation, typed
 tracing through isolated array/object/box/chain edges, ignored non-heap
 pointers, cycles, nested frames, global roots, adjacent-free coalescing and

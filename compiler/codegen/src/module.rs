@@ -80,7 +80,9 @@ pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<Stri
                         layouts
                             .insert((encode_field_names(&fields), encode_closure_flags(captures)));
                     }
-                    Instruction::Call { callee, args, .. } if callee == "console.log" => {
+                    Instruction::Call { callee, args, .. }
+                        if callee == "console.log" || callee == "json_stringify" =>
+                    {
                         if let Some(arg) = args.first() {
                             if let Some(descriptor) = type_descriptor(&value_type(arg, &types)) {
                                 descriptors.insert(descriptor);

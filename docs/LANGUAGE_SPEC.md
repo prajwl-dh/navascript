@@ -6,7 +6,7 @@ and the intent to grow toward broad compatibility. Status values mirror
 
 > Full TypeScript compatibility is a long-term target. The Phase 7 compatibility
 > suite (`tests/compatibility/corpus/`, report in `docs/COMPATIBILITY_REPORT.md`)
-> measures a representative subset: 26 executed cases pass (22 matches and 4
+> measures a representative subset: 29 executed cases pass (25 matches and 4
 > documented divergences); 9 unsupported cases are skipped. Do not claim
 > compatibility beyond what that report and `COMPATIBILITY.md` prove.
 
@@ -241,8 +241,35 @@ and the intent to grow toward broad compatibility. Status values mirror
   allocation failure is likewise fatal (`navascript: out of memory`).
 - [x] Strings: NUL-terminated GC-managed buffers; literals, concatenation, `length`,
   indexing and equality work natively.
+- [x] String methods (ADR-0040): `toUpperCase`, `toLowerCase` (ASCII-only
+  case mapping), `trim`/`trimStart`/`trimEnd`, `includes`, `startsWith`,
+  `endsWith`, `indexOf`, `slice`, `substring`, `repeat`, `padStart`,
+  `padEnd`, `split`, `replace`, `replaceAll`, `charAt` (empty string out of
+  range, as in JavaScript), `concat` (string/number arguments). Indexes
+  count bytes, like `length` and indexing. Negative/out-of-range counts for
+  `repeat` are fatal runtime errors.
 - [x] Arrays and objects at runtime: typed slot accessors with bounds and field
   validation; fatal diagnostics on invalid access.
+- [x] Array methods (ADR-0040): `includes`, `indexOf`, `join`, `slice`,
+  `concat`, `push`, `reverse`, `at` (negative from end, `undefined` out of
+  range), and callback methods `map`, `filter`, `forEach`, `some`, `every`,
+  `find`, `reduce` (initial value required; callbacks declare exactly the
+  element — plus accumulator for `reduce` — parameters and receive only
+  those). Deliberate divergences: `push`/`reverse` return **new** arrays
+  leaving the original unchanged (arrays are fixed-length), and
+  `map`/`filter`/`push` accumulate by copying (O(n²) total).
+- [x] Object utilities (ADR-0040): `Object.keys` (field names in sorted
+  layout order), `Object.values` (boxed `any[]`), `Object.entries`
+  (boxed `[key, value]` pairs).
+- [x] JSON (ADR-0040): `JSON.stringify(value)` — descriptor-typed compact
+  serialization with string escaping; `NaN`/`Infinity`, functions and
+  `undefined` become `null`, circular structures are fatal runtime errors.
+  `JSON.parse(text)` returns `any`: scalars as tagged values, containers as
+  boxed arrays/objects of tagged values (serializable back via
+  `JSON.stringify`); syntax errors are fatal runtime errors.
+- [x] Numeric globals (ADR-0040): `parseInt` (decimal/0x-prefix, trailing
+  junk ignored, `NaN` when no digits), `parseFloat` (prefix parse), `isNaN`,
+  `isFinite` — numeric arguments only.
 - [x] Closures (Phase 6, ADR-0027) — function values are runtime objects with
   a code pointer and captured bindings; closures receive the object as a hidden
   parameter and use the typed object slot accessors. Allocations live in the

@@ -1,0 +1,31 @@
+// String methods (byte-oriented semantics, like the rest of the string
+// runtime): case mapping is ASCII-only, indexes count bytes.
+let s = "  Hello, World  ";
+console.log(s.trim());
+console.log(s.trimStart().length);
+console.log("abc".toUpperCase());
+console.log("AbC".toLowerCase());
+console.log("hello".includes("ell"));
+console.log("hello".includes("z"));
+console.log("hello".startsWith("he"));
+console.log("hello".endsWith("lo"));
+console.log("hello world".indexOf("o", 5));
+console.log("hello".slice(1, 3));
+console.log("hello".slice(-2));
+console.log("hello".substring(3, 1));
+console.log("ab".repeat(3));
+console.log("5".padStart(3, "0"));
+console.log("5".padEnd(3, "xy"));
+console.log("a,b,c".split(",").length);
+console.log("a,b,c".split(",")[1]);
+console.log("hello".replace("l", "L"));
+console.log("hello".replaceAll("l", "L"));
+console.log("hello".charAt(1));
+console.log("hello".charAt(99) == "");
+console.log("a".concat("b", 3, "c"));
+console.log(parseInt("42px"));
+console.log(parseInt("0x1F"));
+console.log(parseInt("nope"));
+console.log(parseFloat("2.5x"));
+console.log(isNaN(0 / 0));
+console.log(isFinite(1 / 0));

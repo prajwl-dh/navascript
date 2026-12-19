@@ -222,7 +222,11 @@ code 1.
   `array_push_number` and `array_push_string` (ADR-0033), `char_class` for
   Rust-compatible Unicode classification (ADR-0035), plus tagged-value
   (`to_any_*`, `as_*`, `tag_of`) and GC (`collect`, `live_bytes`) builtins
-  (ADR-0034/0036).
+  (ADR-0034/0036), the ADR-0040 stdlib (string/array methods, `Object`
+  utilities, `JSON`, `parseInt`/`parseFloat`/`isNaN`/`isFinite`) — whose
+  documented divergences include non-mutating `push`/`reverse`, ASCII-only
+  case mapping, byte indexes, element-only callbacks, and O(n²) push-based
+  accumulation in `map`/`filter`.
 - Debug builds apply IR folding/DCE only and use `llc -O0`; source-level debug
   info is Phase 11. The optimization pass set and benchmark results are in
   `docs/BENCHMARKS.md` (ADR-0031).

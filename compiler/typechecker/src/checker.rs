@@ -208,6 +208,11 @@ impl<'a> Checker<'a> {
             builtin("to_any_string", vec![string.clone()], Type::Any),
             builtin("to_any_null", vec![], Type::Any),
             builtin("to_any_undefined", vec![], Type::Any),
+            // Numeric conversion globals (JavaScript semantics).
+            builtin("parseInt", vec![string.clone()], number.clone()),
+            builtin("parseFloat", vec![string.clone()], number.clone()),
+            builtin("isNaN", vec![number.clone()], Type::Boolean),
+            builtin("isFinite", vec![number.clone()], Type::Boolean),
             // `Unknown` accepts any argument (like `console.log`'s parameter);
             // the runtime tags the reference without inspecting it.
             builtin("to_any_ref", vec![Type::Unknown], Type::Any),
