@@ -1,4 +1,4 @@
-//! Free-name analysis for closures (ADR-0027).
+//! Free-name analysis for closures.
 //!
 //! One visitor answers two questions: which names an arrow captures, and which
 //! bindings a function body must box because some arrow inside it captures

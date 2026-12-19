@@ -1,4 +1,4 @@
-/* Precise mark-sweep memory manager (ADR-0036).
+/* Precise mark-sweep memory manager.
  *
  * Compiled code registers the addresses of every pointer-valued cell that is
  * live in a function frame via `navascript_gc_push_frame`. Heap blocks carry

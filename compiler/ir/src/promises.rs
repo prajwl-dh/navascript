@@ -1,4 +1,4 @@
-//! Promise value layout and helpers (ADR-0029).
+//! Promise value layout and helpers.
 //!
 //! A promise is an ordinary runtime object with one `__value` slot. `await`
 //! reads that slot synchronously — there is no suspension or event loop. The

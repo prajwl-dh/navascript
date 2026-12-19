@@ -1,5 +1,5 @@
 //! Exception checking: throw targets, catch bindings and protected regions
-//! (ADR-0028). Kept private behind the `check` seam.
+//!. Kept private behind the `check` seam.
 
 use navascript_ast::{Block, Expr, Span, TryStmt};
 use navascript_symbol::{Symbol, SymbolKind, Type};

@@ -1,4 +1,4 @@
-//! Exception lowering for same-function `try`/`catch`/`finally` (ADR-0028).
+//! Exception lowering for same-function `try`/`catch`/`finally`.
 //!
 //! A `throw` stores its value in the enclosing try's slot and branches to the
 //! catch block. Cross-function unwinding is not supported: `throw` without a

@@ -59,7 +59,7 @@ pub(super) fn index_arg(
 
 /// Field layout of a closure object: code pointer first, then captures.
 /// Shared by field-name collection and closure allocation so the two cannot
-/// disagree about slot indices (ADR-0027).
+/// disagree about slot indices.
 pub(super) fn closure_fields(
     fn_ty: &IrType,
     captures: &[(String, IrType, Value)],

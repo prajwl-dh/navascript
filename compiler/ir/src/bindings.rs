@@ -1,4 +1,4 @@
-//! Name resolution and shared capture cells (ADR-0027).
+//! Name resolution and shared capture cells.
 //!
 //! A captured binding is a one-slot runtime object shared by the enclosing
 //! frame and every closure that captures it. Reads and writes go through the

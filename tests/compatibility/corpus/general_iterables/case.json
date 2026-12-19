@@ -3,5 +3,5 @@
   "title": "for-of over general iterables",
   "category": "runtime",
   "expect": "skip",
-  "reason": "Only arrays and strings are lowered to index loops; objects and custom iterables are unsupported (docs/README.md, Compatibility)."
+  "reason": "Only arrays and strings are lowered to index loops; objects and custom iterables are unsupported."
 }

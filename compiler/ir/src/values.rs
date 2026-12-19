@@ -19,7 +19,7 @@ pub enum IrType {
     Object(Vec<(String, IrType)>),
     /// A first-class function value: a pointer to a closure object whose first
     /// slot holds the (adapted) code pointer and whose remaining slots hold
-    /// captured variables (ADR-0027).
+    /// captured variables.
     Function {
         params: Vec<IrType>,
         ret: Box<IrType>,

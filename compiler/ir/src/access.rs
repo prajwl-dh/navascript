@@ -1,7 +1,7 @@
 //! Operand and result accessors for IR instructions.
 //!
 //! These support the verifier and the optimizer; keeping them here leaves the
-//! `ir.rs` data model within ADR-0016's size guidance without changing the
+//! `ir.rs` data model within the size guidance without changing the
 //! public interface.
 
 use super::ir::{Instruction, SlotId, Terminator, Value, ValueId};

@@ -1,7 +1,7 @@
 //! NavaScript LLVM backend.
 //!
 //! Translation is deliberately textual: NavaScript IR → LLVM IR (`.ll`) → `llc` →
-//! object → `clang` link. No LLVM Rust bindings are used (ADR-0004). The only
+//! object → `clang` link. No LLVM Rust bindings are used. The only
 //! dependency is the IR crate, so the front end stays backend-independent.
 
 mod instructions;

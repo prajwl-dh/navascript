@@ -144,7 +144,7 @@ impl<'a> Parser<'a> {
         }
         self.expect(TokenKind::RBrace, "expected '}' after imported names")?;
         // `from` is contextual: it is only special in an import statement so
-        // `const from = 1` remains valid (ADR-0026).
+        // `const from = 1` remains valid.
         if self.kind() != TokenKind::Ident || self.current().lexeme != "from" {
             self.error("expected 'from' after imported names", self.current_span());
             return None;

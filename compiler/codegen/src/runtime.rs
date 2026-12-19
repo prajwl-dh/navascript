@@ -111,7 +111,7 @@ pub(super) const RUNTIME_DECLS: &[&str] = &[
     "declare i32 @navascript_object_get_bool(ptr, i64) nounwind",
     "declare void @navascript_object_set_ptr(ptr, i64, ptr) nounwind",
     "declare ptr @navascript_object_get_ptr(ptr, i64) nounwind",
-    // Internal helpers declared for ABI completeness (ADR-0016 audit).
+    // Internal helpers declared for ABI completeness.
     "declare void @navascript_gc_init()",
     "declare void @navascript_gc_push_frame(ptr, i64) nounwind",
     "declare void @navascript_gc_pop_frame() nounwind",

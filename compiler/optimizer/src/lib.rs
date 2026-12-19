@@ -2,7 +2,7 @@
 //!
 //! The public seam is [`optimize`]: an IR module plus a level in, an equivalent
 //! module plus pass statistics out. Passes live in private modules behind that
-//! seam (ADR-0016), and the result is always run through the IR verifier before
+//! seam, and the result is always run through the IR verifier before
 //! it is returned; an invalid optimization silently falls back to the input.
 
 mod dce;

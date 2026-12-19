@@ -97,7 +97,7 @@ pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<Stri
         }
     }
     // Sorted insertion order makes the emitted IR byte-identical regardless
-    // of hash-map iteration order (ADR-0032).
+    // of hash-map iteration order.
     let objects: BTreeMap<(String, String), ObjectLayout> = layouts
         .into_iter()
         .enumerate()

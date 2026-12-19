@@ -1,4 +1,4 @@
-// Async/await with synchronous promise values (Phase 6, ADR-0029).
+// Async/await with synchronous promise values (Phase 6).
 async function double(n: number): number {
     return n * 2;
 }

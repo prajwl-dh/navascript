@@ -123,7 +123,7 @@ pub enum Instruction {
     /// Call through a first-class function value. `fn_ty` records the static
     /// signature so the backend can cast the code pointer to the right LLVM
     /// function type; the closure object itself is passed as a hidden first
-    /// argument carrying captured variables (ADR-0027).
+    /// argument carrying captured variables.
     CallIndirect {
         result: Option<ValueId>,
         result_ty: IrType,
@@ -196,8 +196,7 @@ pub enum Instruction {
         field_ty: IrType,
     },
     /// Allocate a closure object: slot 0 is `code`, the rest are captured
-    /// values in sorted name order. The result is a first-class function value
-    /// (ADR-0027).
+    /// values in sorted name order. The result is a first-class function value.
     ClosureNew {
         result: ValueId,
         code: Value,

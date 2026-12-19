@@ -26,7 +26,7 @@ pub enum Type {
     Intersection(Vec<Type>),
     Object(BTreeMap<String, Type>),
     /// A class instance. `fields` is in base-first declaration order so every
-    /// method in the hierarchy agrees on slot indices (ADR-0024).
+    /// method in the hierarchy agrees on slot indices.
     ClassInstance {
         name: String,
         fields: Vec<(String, Type)>,
@@ -35,12 +35,12 @@ pub enum Type {
         params: Vec<Type>,
         ret: Box<Type>,
     },
-    /// A promise value wrapping a result type (ADR-0029). NavaScript promises
+    /// A promise value wrapping a result type. NavaScript promises
     /// are synchronous: `await` unwraps them without suspending.
     Promise(Box<Type>),
     /// A named type awaiting alias/interface resolution.
     Named(String),
-    /// A generic type parameter, bound at a call site (ADR-0023).
+    /// A generic type parameter, bound at a call site.
     TypeParam(String),
     /// No information yet (inference fallback).
     /// A runtime-tagged value that can hold any primitive or reference.
@@ -100,7 +100,7 @@ impl Type {
 
 impl Type {
     /// Runtime representation category used to decide when a union needs
-    /// tagged boxing. Shared by the checker and IR lowering (ADR-0034).
+    /// tagged boxing. Shared by the checker and IR lowering.
     pub fn runtime_category(&self) -> &'static str {
         match self {
             Type::Null => "null",

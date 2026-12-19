@@ -76,13 +76,13 @@ pub(super) struct Checker<'a> {
     /// `throw` in a different function (e.g. an arrow body) has no handler.
     pub(super) catch_types: Vec<super::exceptions::CatchFrame>,
     /// Depth of `try`/`catch`/`finally` bodies, where abrupt control flow is
-    /// not supported yet (ADR-0028).
+    /// not supported yet.
     pub(super) protected_depth: u32,
     /// Depth of catch/finally bodies, where `throw` is unsupported because it
-    /// would bypass the finally block (ADR-0028).
+    /// would bypass the finally block.
     pub(super) throw_forbidden: u32,
     /// `Some(false)` inside a non-async function, `None` at program scope where
-    /// top-level `await` is allowed (ADR-0029).
+    /// top-level `await` is allowed.
     pub(super) current_function_async: Option<bool>,
     pub(super) generic_params: HashMap<String, Vec<String>>,
     pub(super) call_instantiations: HashMap<Span, Vec<Type>>,
@@ -225,7 +225,7 @@ impl<'a> Checker<'a> {
             builtin("Number", vec![Type::Unknown], number.clone()),
             builtin("String", vec![Type::Unknown], string.clone()),
             builtin("Boolean", vec![Type::Unknown], Type::Boolean),
-            // Utility globals (ADR-0040).
+            // Utility globals.
             builtin("assert", vec![Type::Boolean, string.clone()], Type::Void),
             builtin("range", vec![number.clone()], number_array.clone()),
             builtin("sleep", vec![number.clone()], Type::Void),

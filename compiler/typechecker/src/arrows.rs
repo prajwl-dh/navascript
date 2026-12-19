@@ -16,7 +16,7 @@ impl Checker<'_> {
     ) -> Type {
         self.symbols.enter_scope();
         // An arrow is a separate function: a `throw` inside it cannot use a
-        // handler from the enclosing function (ADR-0028).
+        // handler from the enclosing function.
         let outer_exceptions = self.suspend_exception_context();
         let outer_async = self.current_function_async.replace(is_async);
         let mut param_types = Vec::new();

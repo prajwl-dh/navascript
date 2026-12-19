@@ -1,6 +1,6 @@
 /* NavaScript runtime ABI.
  *
- * Memory model (ADR-0036): the collector is precise. Compiled functions
+ * Memory model: the collector is precise. Compiled functions
  * register their live pointer cells through `navascript_gc_push_frame`, and
  * every heap allocation carries a typed layout so tracing never scans raw
  * stack words or non-pointer payload fields.

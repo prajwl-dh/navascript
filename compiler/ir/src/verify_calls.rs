@@ -1,5 +1,5 @@
 //! Call-signature verification helpers, kept out of the main verifier file
-//! so each file stays within ADR-0016's size guidance.
+//! so each file stays within the size guidance.
 
 use std::collections::HashMap;
 

@@ -71,7 +71,7 @@ fn resolve(expr: &TypeExpr, aliases: &AliasTable, depth: u8) -> Type {
 }
 
 /// Wrap an async function's declared/inferred return type in `Promise<T>`
-/// unless the annotation is already a promise (ADR-0029).
+/// unless the annotation is already a promise.
 pub(super) fn async_return_type(ret: Type, is_async: bool) -> Type {
     if !is_async || matches!(ret, Type::Promise(_)) {
         ret
@@ -295,7 +295,7 @@ pub fn object_field(ty: &Type, property: &str, aliases: &AliasTable) -> Option<T
 
 /// Reject unions whose members cannot share one native representation. The
 /// backend has tagged-free unboxed values, so a `number | string` or a nullable
-/// `number` cannot be stored safely (README: never silently miscompile).
+/// `number` cannot be stored safely and must be diagnosed, never miscompiled.
 pub fn union_layout_error(ty: &Type, aliases: &AliasTable) -> Option<String> {
     let Type::Union(members) = resolve_named_type(ty, aliases) else {
         return None;

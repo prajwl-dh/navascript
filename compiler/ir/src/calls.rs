@@ -1,5 +1,5 @@
 //! Call lowering: direct named calls, static method dispatch and calls through
-//! first-class function values (ADR-0027).
+//! first-class function values.
 
 use navascript_ast::{Expr, ExprKind};
 use navascript_symbol::Type;
@@ -10,7 +10,7 @@ use super::lower::{Lowerer, ir_type_from_symbol};
 
 impl FunctionBuilder {
     /// Emit a call through a function value, passing the closure object as the
-    /// hidden environment argument (ADR-0027).
+    /// hidden environment argument.
     pub(super) fn emit_indirect_call(
         &mut self,
         callee: Value,
@@ -1268,7 +1268,7 @@ impl FunctionBuilder {
                 return self.lower_math_call(property, args, span, lowerer);
             }
         }
-        // Synchronous promise combinators (ADR-0029 extension): the checker
+        // Synchronous promise combinators: the checker
         // typed these calls precisely; lowering executes them immediately.
         if let ExprKind::Member {
             object, property, ..

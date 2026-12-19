@@ -1,6 +1,6 @@
 /* Standard-library builtins needed by a compiler written in NavaScript:
  * file I/O, process arguments, string helpers and array growth.
- * All buffers are GC-managed raw blocks (ADR-0036); callers must keep their
+ * All buffers are GC-managed raw blocks; callers must keep their
  * pointer arguments rooted while a runtime call can allocate.
  */
 #include "navascript_runtime.h"

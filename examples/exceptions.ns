@@ -1,4 +1,4 @@
-// Exceptions: same-function try/catch/finally (Phase 6, ADR-0028).
+// Exceptions: same-function try/catch/finally (Phase 6).
 try {
     let x = 1;
     throw "bad value";

@@ -17,7 +17,7 @@ pub enum ExprKind {
     String(String),
     Bool(bool),
     Null,
-    /// `await promise` — unwraps a promise value (ADR-0029).
+    /// `await promise` — unwraps a promise value.
     Await(Box<Expr>),
     Ident(String),
     /// `this` inside a class method.
@@ -65,7 +65,7 @@ pub enum ExprKind {
         params: Vec<super::item::Param>,
         return_ty: Option<super::types::TypeAnnotation>,
         body: ArrowBody,
-        /// `async` prefix: the result is wrapped in a promise (ADR-0029).
+        /// `async` prefix: the result is wrapped in a promise.
         is_async: bool,
     },
     Call {

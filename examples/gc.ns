@@ -1,5 +1,5 @@
 // Precise garbage collection: typed tracing, closure captures, nested frames
-// and explicit collection (ADR-0036).
+// and explicit collection.
 function label(prefix: string, index: number): string {
     let local: string = prefix + str_slice("0123456789", index, index + 1);
     collect();

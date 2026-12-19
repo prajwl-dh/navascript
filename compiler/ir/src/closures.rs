@@ -1,4 +1,4 @@
-//! First-class function values and closures (ADR-0027).
+//! First-class function values and closures.
 //!
 //! A function value is a runtime object: slot 0 holds the code pointer and the
 //! remaining slots hold captured bindings in sorted name order. Captured

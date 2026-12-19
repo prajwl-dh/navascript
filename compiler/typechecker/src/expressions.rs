@@ -253,7 +253,7 @@ impl<'a> Checker<'a> {
                         return result;
                     }
                 }
-                // Synchronous promise combinators (ADR-0029 extension):
+                // Synchronous promise combinators:
                 // `Promise.resolve(v)`, `p.then(cb)` and `p.catch(cb)` get
                 // precise Promise types that a seeded `Unknown` signature
                 // cannot express. User bindings named `Promise` win.

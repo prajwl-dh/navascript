@@ -71,7 +71,7 @@ pub struct VariableDecl {
 #[derive(Debug, Clone, PartialEq)]
 pub struct FunctionDecl {
     pub name: Ident,
-    /// `async function` returns its value wrapped in a promise (ADR-0029).
+    /// `async function` returns its value wrapped in a promise.
     pub is_async: bool,
     pub type_params: Vec<Ident>,
     pub params: Vec<Param>,
@@ -144,9 +144,9 @@ pub enum StmtKind {
     ForOf(ForOfStmt),
     Break,
     Continue,
-    /// `throw expr;` — only valid inside a `try` in the same function (ADR-0028).
+    /// `throw expr;` — only valid inside a `try` in the same function.
     Throw(Expr),
-    /// `try { ... } catch (e: T) { ... } finally { ... }` (ADR-0028).
+    /// `try { ... } catch (e: T) { ... } finally { ... }`.
     Try(TryStmt),
     /// `switch (disc) { case v: ... default: ... }` with fallthrough.
     Switch(SwitchStmt),

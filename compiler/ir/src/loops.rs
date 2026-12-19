@@ -1,7 +1,7 @@
 //! Loop lowering: control flow, scopes and iteration over arrays/strings.
 //!
 //! Every loop is expressed with basic-block back edges; local variables live in
-//! stack slots allocated in the entry block (ADR-0013), so no phi nodes are
+//! stack slots allocated in the entry block, so no phi nodes are
 //! needed when a value crosses a loop header.
 
 use navascript_ast::{Block, Expr, ExprKind, ForStmt, Stmt, WhileStmt};
