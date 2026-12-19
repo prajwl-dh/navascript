@@ -1,4 +1,4 @@
-/* NavaScript runtime ABI — see runtime/README.md.
+/* NavaScript runtime ABI — see docs/README.md (Runtime section).
  *
  * Memory model (ADR-0036): the collector is precise. Compiled functions
  * register their live pointer cells through `navascript_gc_push_frame`, and

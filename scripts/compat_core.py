@@ -17,7 +17,7 @@ from compat_report import render_report
 
 ROOT = Path(__file__).resolve().parent.parent
 CORPUS = ROOT / "tests" / "compatibility" / "corpus"
-DEFAULT_REPORT = ROOT / "docs" / "COMPATIBILITY_REPORT.md"
+DEFAULT_REPORT = ROOT / "target" / "generated" / "COMPATIBILITY_REPORT.md"
 
 EXPECTATIONS = ("match", "differ", "skip")
 

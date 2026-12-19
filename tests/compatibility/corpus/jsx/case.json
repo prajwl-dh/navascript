@@ -3,5 +3,5 @@
   "title": "JSX / TSX",
   "category": "syntax",
   "expect": "skip",
-  "reason": "There is no DOM/UI target, so .nsx/.tsx syntax is deferred (COMPATIBILITY.md §6)."
+  "reason": "There is no DOM/UI target, so .nsx/.tsx syntax is deferred (docs/README.md, Compatibility)."
 }

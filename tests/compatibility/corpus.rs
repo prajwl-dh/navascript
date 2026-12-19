@@ -120,9 +120,9 @@ fn match_cases_reach_valid_ir() {
 }
 
 #[test]
-fn committed_report_covers_every_case_without_failures() {
-    let report = fs::read_to_string(root().join("docs/COMPATIBILITY_REPORT.md"))
-        .expect("committed compatibility report");
+fn single_document_covers_every_case_without_failures() {
+    let report =
+        fs::read_to_string(root().join("docs/README.md")).expect("single project document");
     let directories = case_directories();
     for directory in &directories {
         let id = case_id(&manifest(directory));

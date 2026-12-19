@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BENCHMARKS = ROOT / "benchmarks"
 DEFAULT_BINARY = ROOT / "target" / "debug" / "navascript"
-DEFAULT_REPORT = ROOT / "docs" / "BENCHMARKS.md"
+DEFAULT_REPORT = ROOT / "target" / "generated" / "BENCHMARKS.md"
 
 
 @dataclass(frozen=True)
