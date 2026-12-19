@@ -99,7 +99,7 @@ class HarnessTests(unittest.TestCase):
             (directory / "case.json").write_text(json.dumps(metadata), encoding="utf-8")
             with self.assertRaises(compat.CorpusError):
                 compat.load_cases(Path(tmp))
-            metadata["reason"] = "documented reason"
+            metadata["reason"] = "declared reason"
             (directory / "case.json").write_text(json.dumps(metadata), encoding="utf-8")
             with self.assertRaises(compat.CorpusError):
                 compat.load_cases(Path(tmp))
@@ -115,7 +115,7 @@ class HarnessTests(unittest.TestCase):
             compat.classify(case("s", "skip"), result("1"), result("2")), "skip"
         )
 
-    def test_evaluate_verifies_the_documented_divergence(self) -> None:
+    def test_evaluate_verifies_the_declared_divergence(self) -> None:
         divergent = case("d", "differ", reference_output="1")
         self.assertEqual(compat.evaluate(divergent, result("1"), result("2")), "pass")
         self.assertEqual(compat.evaluate(divergent, result("1"), result("1")), "fail")

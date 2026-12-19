@@ -3,7 +3,7 @@
 //! Imported files are resolved from the root file in dependency order and
 //! concatenated into one program for the compiler seams. Phase 8.1 keeps a
 //! source map so diagnostics name the originating file; per-module name
-//! scoping remains a documented limitation.
+//! scoping is not supported.
 
 use std::collections::HashSet;
 use std::fs;

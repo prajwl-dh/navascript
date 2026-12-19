@@ -166,7 +166,7 @@ char *navascript_string_char_at(const char *string, int64_t index) {
 
 /* ------------------------- stdlib string methods ------------------------ */
 /* Byte-oriented, like the rest of the string runtime: case mapping is ASCII
- * only, and indexes count bytes (documented in the language spec). */
+ * only, and indexes count bytes (by design). */
 
 static char *copy_range(const char *text, size_t start, size_t count) {
     char *result = (char *)navascript_alloc(count + 1);

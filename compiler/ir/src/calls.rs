@@ -623,7 +623,7 @@ impl FunctionBuilder {
 
     /// Callback array methods lowered as an explicit index loop. Results
     /// accumulate by repeated push (arrays are fixed-length here), so these
-    /// are O(n^2) copies — correct, and documented as such.
+    /// are O(n^2) copies — correct by design.
     fn lower_array_callback(
         &mut self,
         property: &str,

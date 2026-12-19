@@ -28,7 +28,7 @@ def render_report(cases: Iterable[Any], results: dict[str, str]) -> str:
         "",
         "```bash",
         "cargo build --workspace",
-        "python3 scripts/compat.py --report target/generated/COMPATIBILITY_REPORT.md",
+        "python3 scripts/compat.py --report target/generated/COMPATIBILITY_REPORT.txt",
         "```",
         "",
         "The report is deliberately free of timestamps, tool versions and machine",
@@ -46,7 +46,7 @@ def render_report(cases: Iterable[Any], results: dict[str, str]) -> str:
         "| --- | ---: |",
         f"| Passed (observed behaviour matched the expectation) | {counts['pass']} |",
         f"| Failed (behaviour contradicted the expectation) | {counts['fail']} |",
-        f"| Skipped (documented unsupported feature) | {counts['skip']} |",
+        f"| Skipped (declared unsupported feature) | {counts['skip']} |",
         f"| Blocked (tool unavailable) | {counts['blocked']} |",
         f"| **Total** | **{len(ordered)}** |",
         "",
@@ -64,9 +64,9 @@ def render_report(cases: Iterable[Any], results: dict[str, str]) -> str:
             f"{results[case.id]} | {title} |"
         )
     lines.extend(["", "## Known differences and skipped cases", ""])
-    documented = [case for case in ordered if case.expect != "match"]
-    if documented:
-        for case in documented:
+    declared = [case for case in ordered if case.expect != "match"]
+    if declared:
+        for case in declared:
             lines.extend(
                 [
                     f"### `{case.id}` — {case.title}",

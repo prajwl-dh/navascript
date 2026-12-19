@@ -17,7 +17,7 @@ from compat_report import render_report
 
 ROOT = Path(__file__).resolve().parent.parent
 CORPUS = ROOT / "tests" / "compatibility" / "corpus"
-DEFAULT_REPORT = ROOT / "target" / "generated" / "COMPATIBILITY_REPORT.md"
+DEFAULT_REPORT = ROOT / "target" / "generated" / "COMPATIBILITY_REPORT.txt"
 
 EXPECTATIONS = ("match", "differ", "skip")
 
@@ -34,7 +34,7 @@ class Case:
     directory: Path
     # Non-match cases pin the reference output and, where relevant, the exact
     # NavaScript output or failure mode. Without these a crash would count as
-    # the "documented" divergence.
+    # the declared divergence.
     reference_output: str | None = None
     navascript_output: str | None = None
     navascript_fails: bool | None = None
@@ -224,12 +224,12 @@ def classify(case: Case, reference: Result, actual: Result) -> str:
 
 
 def matches_details(case: Case, reference: Result, actual: Result) -> bool:
-    """Check that a divergence is the one the manifest documents.
+    """Check that a divergence is the one the manifest declares.
 
     Known-difference cases pin what Node prints and, where the divergence is a
     diagnosed construct, that the NavaScript build fails; where it changes an
     output, the exact expected output can be pinned too. An arbitrary crash or
-    wrong output therefore cannot satisfy a documented divergence.
+    wrong output therefore cannot satisfy a declared divergence.
     """
 
     if case.expect != "differ":

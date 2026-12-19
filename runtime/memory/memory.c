@@ -567,7 +567,7 @@ void navascript_runtime_error(const char *message) {
 }
 
 /* Array.isArray: true only for live GC array blocks (parsed arrays are
- * boxed references and report false — a documented divergence). */
+ * boxed references and report false — a deliberate divergence). */
 int navascript_gc_is_array(void *pointer) {
     if (pointer == NULL) {
         return 0;

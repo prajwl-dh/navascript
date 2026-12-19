@@ -499,7 +499,7 @@ void navascript_console_log_value(void *value, const char *descriptor) {
 
 /* JSON.stringify: compact JSON text for a typed value. Function and
  * undefined values become `null` (JavaScript returns `undefined` for a
- * top-level undefined/function — a documented divergence), circular
+ * top-level undefined/function — a deliberate divergence), circular
  * structures and over-deep nesting are fatal runtime errors. */
 char *navascript_json_stringify(void *value, const char *descriptor) {
     PrintSink sink = {NULL, NULL, 0, 0, 0, 1};
