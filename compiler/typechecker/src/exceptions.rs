@@ -1,5 +1,5 @@
-//! Exception checking: throw targets, catch bindings and protected regions
-//!. Kept private behind the `check` seam.
+//! Exception checking: throw targets, catch bindings and protected regions.
+//! Kept private behind the `check` seam.
 
 use navascript_ast::{Block, Expr, Span, TryStmt};
 use navascript_symbol::{Symbol, SymbolKind, Type};

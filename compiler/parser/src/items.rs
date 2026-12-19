@@ -276,7 +276,11 @@ impl<'a> Parser<'a> {
             | TokenKind::Catch
             | TokenKind::Finally
             | TokenKind::Async
-            | TokenKind::Await => self.current().clone(),
+            | TokenKind::Await
+            | TokenKind::Switch
+            | TokenKind::Case
+            | TokenKind::Default
+            | TokenKind::Typeof => self.current().clone(),
             _ => {
                 self.error("expected a property name", self.current_span());
                 return None;

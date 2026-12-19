@@ -1,4 +1,4 @@
-"""Deterministic Markdown rendering for the compatibility corpus report."""
+"""Deterministic text rendering for the compatibility corpus report."""
 
 from __future__ import annotations
 

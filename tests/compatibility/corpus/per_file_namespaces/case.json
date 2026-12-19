@@ -3,5 +3,5 @@
   "title": "Per-file module namespaces",
   "category": "modules",
   "expect": "skip",
-  "reason": "Imports are concatenated into one program, so names are module-wide rather than per-file; diagnostics refer to the combined source."
+  "reason": "Imports are concatenated into one program, so names are module-wide rather than per-file; diagnostics still name the originating file."
 }

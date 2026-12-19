@@ -1,5 +1,5 @@
-// unchanged) because NavaScript arrays are fixed-length — the one place the
-// semantics deliberately differ from JavaScript's mutating versions.
+// Array methods shared with JavaScript (the non-mutating push/reverse
+// variants deliberately differ and are excluded here).
 let xs: number[] = [3, 1, 2];
 console.log(xs.includes(1));
 console.log(xs.indexOf(2));

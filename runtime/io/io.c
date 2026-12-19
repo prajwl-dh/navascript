@@ -403,7 +403,7 @@ int navascript_truthy(NavaScriptValue *value) {
 
 /* ------------------------------ JSON.parse ------------------------------ */
 /* Recursive-descent parser producing tagged boxes: scalars box directly,
- * arrays/objects box by reference (tag 4). Parsed-object field-name and
+ * arrays/objects box as containers (tags 7/8). Parsed-object field-name and
  * pointer-flag tables live in malloc memory for the process lifetime (the
  * object header references them without tracing), so they can never dangle;
  * the cost is bounded by the number of parsed objects. All syntax errors

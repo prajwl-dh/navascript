@@ -3,7 +3,7 @@
 
 All discovery, execution and classification logic lives in ``compat_core``;
 this file only parses arguments, calls ``build_report`` and writes or checks
-the committed Markdown report.
+the generated text report.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="do not write; exit non-zero if the committed report is stale",
+        help="do not write; exit non-zero if the generated report is stale",
     )
     args = parser.parse_args(argv)
 

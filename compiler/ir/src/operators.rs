@@ -204,8 +204,8 @@ impl FunctionBuilder {
 }
 
 impl FunctionBuilder {
-    /// Lower `a?.b` / `a?.[i]` with a null check and a result stack slot.
-    /// Only reference-typed results can represent `null` in the current ABI.
+    /// Lower `a?.b` / `a?.[i]` with a null check and a result stack slot;
+    /// nullable receivers box `undefined` on the null path.
     pub(super) fn lower_optional_access(
         &mut self,
         access: OptionalAccess<'_>,

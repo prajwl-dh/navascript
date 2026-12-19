@@ -1,5 +1,5 @@
 // `switch` with strict-equality dispatch, fallthrough, `break`, `continue`
-// (targeting an enclosing loop), boxed `any` values and object identity.
+// (targeting an enclosing loop) and object identity.
 function grade(n: number): string {
     switch (n) {
         case 1:

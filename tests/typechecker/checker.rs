@@ -173,7 +173,7 @@ fn infers_fibonacci_without_errors() {
 }
 
 #[test]
-fn stores_expression_types_for_later_phases() {
+fn stores_expression_types_for_lowering() {
     let (output, _) = check_source("let n = 1 + 2;");
     assert!(output.typed.types.values().any(|ty| *ty == Type::Number));
 }

@@ -1,4 +1,4 @@
-// Template literals: substitutions, nesting, escapes, and braces inside
+// Template literals: substitutions, nesting, and braces inside
 // interpolations. Desugars to string concatenation at parse time.
 let name = "world";
 console.log(`hello ${name}`);

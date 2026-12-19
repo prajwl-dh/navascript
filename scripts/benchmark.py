@@ -116,8 +116,8 @@ ROW_PATTERN = re.compile(
 )
 
 
-def committed_facts(report: str) -> dict[str, tuple[int, int, float, str]]:
-    """Deterministic facts read from a committed report (timings excluded)."""
+def generated_facts(report: str) -> dict[str, tuple[int, int, float, str]]:
+    """Deterministic facts read from a generated report (timings excluded)."""
 
     facts: dict[str, tuple[int, int, float, str]] = {}
     for line in report.splitlines():
@@ -227,11 +227,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         current = args.report.read_text(encoding="utf-8") if args.report.is_file() else ""
         expected = measured_facts(results)
-        actual = committed_facts(current)
+        actual = generated_facts(current)
         matches_line = f"- Output matches: {sum(r.output_matches for r in results)}/{len(results)}"
         if actual != expected or matches_line not in current:
             print(
-                f"benchmark report is stale: expected {expected}, committed {actual}",
+                f"benchmark report is stale: expected {expected}, generated {actual}",
                 file=sys.stderr,
             )
             return 1

@@ -33,7 +33,7 @@ fn rejects_the_type_error_fixture() {
 }
 
 #[test]
-fn exposes_expression_types_for_later_phases() {
+fn exposes_expression_types_for_lowering() {
     let parsed = parse(FIBONACCI);
     let checked = check(&parsed.program, FIBONACCI);
     assert!(
