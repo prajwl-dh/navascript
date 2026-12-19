@@ -1,0 +1,6 @@
+{
+  "id": "typeof_conversions",
+  "title": "typeof operator and conversion globals",
+  "category": "runtime",
+  "expect": "match"
+}

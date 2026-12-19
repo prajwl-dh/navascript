@@ -24,6 +24,7 @@ void navascript_gc_push_frame(void *const *cells, size_t count);
 void navascript_gc_pop_frame(void);
 void navascript_gc_add_global_root(void *cell);
 void *navascript_gc_alloc(size_t bytes, NavaScriptGcKind kind, const uint8_t *pointer_flags);
+int navascript_gc_is_array(void *pointer);
 void *navascript_alloc(size_t bytes); /* raw leaf allocation (no traced pointers) */
 void navascript_collect(void);
 double navascript_live_bytes(void);
@@ -41,6 +42,7 @@ char *navascript_number_to_string(double value);
 
 /* -------------------------------- math ----------------------------------- */
 double navascript_math_max(double left, double right);
+double navascript_math_random(void);
 double navascript_math_min(double left, double right);
 double navascript_math_round(double value);
 
@@ -81,6 +83,7 @@ char *navascript_array_join_ptr(NavaScriptArray *array, const char *separator);
 NavaScriptArray *navascript_array_slice(NavaScriptArray *array, double begin, double end);
 NavaScriptArray *navascript_array_concat(NavaScriptArray *left, NavaScriptArray *right);
 NavaScriptArray *navascript_array_reverse(NavaScriptArray *array);
+NavaScriptArray *navascript_array_range(double count);
 NavaScriptArray *navascript_array_push_i64(NavaScriptArray *array, int64_t value);
 NavaScriptArray *navascript_array_push_bool(NavaScriptArray *array, int value);
 int navascript_array_includes_f64(NavaScriptArray *array, double value);
@@ -137,9 +140,18 @@ int64_t navascript_as_bigint(NavaScriptValue *value);
 int32_t navascript_as_bool(NavaScriptValue *value);
 const char *navascript_as_string(NavaScriptValue *value);
 double navascript_tag_of(NavaScriptValue *value);
+char *navascript_dynamic_to_string(NavaScriptValue *value);
+double navascript_dynamic_to_number(NavaScriptValue *value);
+void navascript_exit(double code);
+void navascript_assert(int condition, const char *message);
+void navascript_sleep(double milliseconds);
+char *navascript_get_env(const char *name);
+double navascript_date_now(void);
+char *navascript_str_from_codes(NavaScriptArray *codes, int64_t mode);
 NavaScriptValue *navascript_json_parse(const char *value);
 int navascript_truthy(NavaScriptValue *value);
 int navascript_dynamic_equals(NavaScriptValue *left, NavaScriptValue *right);
+const char *navascript_typeof_tag(double tag);
 
 /* ------------------------- stdlib / process I/O -------------------------- */
 void navascript_init_io(int argc, char **argv);
@@ -183,5 +195,15 @@ void navascript_console_log_bool(int value);
 void navascript_console_log_str(const char *value);
 void navascript_console_log_value(void *value, const char *descriptor);
 char *navascript_json_stringify(void *value, const char *descriptor);
+char *navascript_bigint_to_string(int64_t value);
+char *navascript_bool_to_string(int value);
+double navascript_bool_to_number(int value);
+double navascript_bigint_to_number(int64_t value);
+double navascript_number_from_string(const char *value);
+void navascript_console_error_f64(double value);
+void navascript_console_error_i64(int64_t value);
+void navascript_console_error_bool(int value);
+void navascript_console_error_str(const char *value);
+void navascript_console_error_value(void *value, const char *descriptor);
 
 #endif

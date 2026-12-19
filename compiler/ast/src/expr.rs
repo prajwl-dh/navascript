@@ -131,6 +131,8 @@ pub enum UnaryOp {
     Not,
     Neg,
     Pos,
+    /// `typeof expr` — yields the JavaScript type-name string.
+    Typeof,
 }
 
 /// The arithmetic operators available in compound assignments (`+=` etc.).

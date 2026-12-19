@@ -186,6 +186,62 @@ impl FunctionBuilder {
         }
     }
 
+    /// `typeof expr`: static type names fold to string literals; tagged
+    /// values dispatch through the runtime tag table; nullable receivers
+    /// test null at runtime (JavaScript: `typeof null` is `"object"`).
+    pub(super) fn lower_typeof(&mut self, operand: &Expr, lowerer: &mut Lowerer) -> Value {
+        let value = self.lower_expr(operand, lowerer);
+        let ty = lowerer.expr_ty(operand);
+        if ty == IrType::Dynamic {
+            let tag = self.emit_owned_call("tag_of", IrType::Number, vec![value]);
+            return self.emit_owned_call("typeof_tag", IrType::String, vec![tag]);
+        }
+        let nullable = match lowerer.typed.types.get(&operand.span) {
+            Some(Type::Null) => true,
+            Some(Type::Union(members)) => members.iter().any(|member| matches!(member, Type::Null)),
+            _ => false,
+        };
+        let Some(name) = typeof_name(&ty, &value) else {
+            lowerer.error(
+                format!("typeof requires a concrete type, found '{}'", ty.display()),
+                operand.span,
+            );
+            return Value::Null;
+        };
+        if !nullable {
+            let global = lowerer.string_global(name);
+            return Value::String(global);
+        }
+        let slot = self.alloc(IrType::String);
+        let object_global = lowerer.string_global("object");
+        let name_global = lowerer.string_global(name);
+        let entry = self.current.expect("typeof inside a block");
+        let null_block = self.new_block("typeof.null");
+        let value_block = self.new_block("typeof.value");
+        let exit_block = self.new_block("typeof.end");
+        let is_null = self.fresh_value();
+        self.emit(Instruction::IsNull {
+            result: is_null,
+            value,
+        });
+        self.set_terminator(
+            entry,
+            Terminator::CondBr {
+                cond: Value::Local(is_null),
+                then_block: null_block,
+                else_block: value_block,
+            },
+        );
+        self.current = Some(null_block);
+        self.store(slot, IrType::String, Value::String(object_global));
+        self.set_terminator(null_block, Terminator::Br(exit_block));
+        self.current = Some(value_block);
+        self.store(slot, IrType::String, Value::String(name_global));
+        self.set_terminator(value_block, Terminator::Br(exit_block));
+        self.current = Some(exit_block);
+        self.load(slot, IrType::String)
+    }
+
     /// Box arguments into an overloaded implementation's wider (tagged)
     /// parameters. Non-overloaded callees have concrete parameters matching
     /// their arguments, so this is a no-op for them.
@@ -850,6 +906,140 @@ impl FunctionBuilder {
         }
     }
 
+    /// `Number(x)` / `String(x)` / `Boolean(x)` JavaScript conversions.
+    fn lower_conversion(
+        &mut self,
+        name: &str,
+        args: &[Expr],
+        span: navascript_ast::Span,
+        lowerer: &mut Lowerer,
+    ) -> Value {
+        let Some(arg) = args.first() else {
+            lowerer.error(format!("{name}() requires one argument"), span);
+            return Value::Null;
+        };
+        let ty = lowerer.expr_ty(arg);
+        let value = self.lower_expr(arg, lowerer);
+        match name {
+            "Boolean" => {
+                let result = self.fresh_value();
+                self.emit(Instruction::ToBool { result, value });
+                Value::Local(result)
+            }
+            "String" => match (&value, &ty) {
+                (Value::Null, _) => {
+                    let global = lowerer.string_global("null");
+                    Value::String(global)
+                }
+                (Value::Undefined, _) => {
+                    let global = lowerer.string_global("undefined");
+                    Value::String(global)
+                }
+                (_, IrType::String) => value,
+                (_, IrType::Number) => self.number_to_string(value),
+                (_, IrType::BigInt) => {
+                    self.emit_owned_call("bigint_to_string", IrType::String, vec![value])
+                }
+                (_, IrType::Boolean) => {
+                    self.emit_owned_call("bool_to_string", IrType::String, vec![value])
+                }
+                (_, IrType::Dynamic) => {
+                    self.emit_owned_call("dynamic_to_string", IrType::String, vec![value])
+                }
+                _ => {
+                    let boxed = self.box_to_dynamic(value, &ty);
+                    self.emit_owned_call("dynamic_to_string", IrType::String, vec![boxed])
+                }
+            },
+            _ => {
+                // `Number(x)`
+                match (&value, &ty) {
+                    (Value::Null, _) => Value::Number(0.0),
+                    (Value::Undefined, _) => Value::Number(f64::NAN),
+                    (_, IrType::Number) => value,
+                    (_, IrType::String) => {
+                        self.emit_owned_call("number_from_string", IrType::Number, vec![value])
+                    }
+                    (_, IrType::BigInt) => {
+                        self.emit_owned_call("bigint_to_number", IrType::Number, vec![value])
+                    }
+                    (_, IrType::Boolean) => {
+                        self.emit_owned_call("bool_to_number", IrType::Number, vec![value])
+                    }
+                    (_, IrType::Dynamic) => {
+                        self.emit_owned_call("dynamic_to_number", IrType::Number, vec![value])
+                    }
+                    _ => {
+                        let boxed = self.box_to_dynamic(value, &ty);
+                        self.emit_owned_call("dynamic_to_number", IrType::Number, vec![boxed])
+                    }
+                }
+            }
+        }
+    }
+
+    /// `Object.assign(target, ...sources)`: a new object with the target's
+    /// shape, fields overwritten by same-named source fields in order.
+    fn lower_object_assign(
+        &mut self,
+        args: &[Expr],
+        span: navascript_ast::Span,
+        lowerer: &mut Lowerer,
+    ) -> Value {
+        let Some(first) = args.first() else {
+            lowerer.error("Object.assign requires at least one argument", span);
+            return Value::Null;
+        };
+        let fields = match lowerer.expr_ty(first) {
+            IrType::Object(fields) => fields,
+            other => {
+                lowerer.error(
+                    format!(
+                        "Object.assign requires an object, found '{}'",
+                        other.display()
+                    ),
+                    first.span,
+                );
+                return Value::Null;
+            }
+        };
+        let result = self.fresh_value();
+        self.emit(Instruction::ObjectNew {
+            result,
+            fields: fields.clone(),
+        });
+        for source in args {
+            let source_value = self.lower_expr(source, lowerer);
+            let source_ty = lowerer.expr_ty(source);
+            let IrType::Object(source_fields) = source_ty else {
+                continue;
+            };
+            for (index, (name, field_ty)) in fields.iter().enumerate() {
+                let Some((source_index, (_, source_ty))) = source_fields
+                    .iter()
+                    .enumerate()
+                    .find(|(_, (field_name, _))| field_name == name)
+                else {
+                    continue;
+                };
+                let value_id = self.fresh_value();
+                self.emit(Instruction::ObjectGet {
+                    result: value_id,
+                    object: source_value.clone(),
+                    field_index: source_index as u32,
+                    field_ty: source_ty.clone(),
+                });
+                self.emit(Instruction::ObjectSet {
+                    object: Value::Local(result),
+                    field_index: index as u32,
+                    value: Value::Local(value_id),
+                    field_ty: field_ty.clone(),
+                });
+            }
+        }
+        Value::Local(result)
+    }
+
     /// `Math.max/min/abs/floor/ceil/round/sqrt/pow(args)`: arguments evaluate
     /// left-to-right first, then fold (max/min) or call once (the rest).
     fn lower_math_call(
@@ -859,10 +1049,14 @@ impl FunctionBuilder {
         span: navascript_ast::Span,
         lowerer: &mut Lowerer,
     ) -> Value {
+        let _ = span;
         let values: Vec<Value> = args
             .iter()
             .map(|arg| self.lower_expr(arg, lowerer))
             .collect();
+        if property == "random" {
+            return self.emit_owned_call("math_random", IrType::Number, Vec::new());
+        }
         if matches!(property, "max" | "min") {
             let is_max = property == "max";
             let mut acc = match values.first() {
@@ -997,6 +1191,57 @@ impl FunctionBuilder {
                 let target = args.first().unwrap_or(object);
                 return self.lower_object_util(property, target, lowerer);
             }
+            if object_name == Some("Object")
+                && self.lookup_binding("Object").is_none()
+                && property == "assign"
+            {
+                return self.lower_object_assign(args, span, lowerer);
+            }
+            if object_name == Some("Date")
+                && self.lookup_binding("Date").is_none()
+                && property == "now"
+            {
+                return self.emit_owned_call("date_now", IrType::Number, Vec::new());
+            }
+            if object_name == Some("Array")
+                && self.lookup_binding("Array").is_none()
+                && property == "isArray"
+            {
+                let value = match args.first() {
+                    Some(arg) => self.lower_expr(arg, lowerer),
+                    None => Value::Null,
+                };
+                return self.emit_owned_call("gc_is_array", IrType::Boolean, vec![value]);
+            }
+            if object_name == Some("String")
+                && self.lookup_binding("String").is_none()
+                && matches!(property.as_str(), "fromCharCode" | "fromCodePoint")
+            {
+                // Codes travel as a number array (Darwin variadic FP passing
+                // from textual IR proved unreliable); mode 0 = UTF-16 code
+                // units, 1 = code points.
+                let codes = self.fresh_value();
+                self.emit(Instruction::ArrayNew {
+                    result: codes,
+                    element_ty: IrType::Number,
+                    length: args.len() as u32,
+                });
+                for (index, arg) in args.iter().enumerate() {
+                    let value = self.lower_expr(arg, lowerer);
+                    self.emit(Instruction::ArraySet {
+                        array: Value::Local(codes),
+                        index: Value::Number(index as f64),
+                        value,
+                        element_ty: IrType::Number,
+                    });
+                }
+                let mode = if property == "fromCharCode" { 0 } else { 1 };
+                return self.emit_owned_call(
+                    "str_from_codes",
+                    IrType::String,
+                    vec![Value::Local(codes), Value::BigInt(mode)],
+                );
+            }
             match lowerer.expr_ty(object) {
                 IrType::String => {
                     return self.lower_string_method(property, object, args, span, lowerer);
@@ -1017,7 +1262,7 @@ impl FunctionBuilder {
                 && self.lookup_binding("Math").is_none()
                 && matches!(
                     property.as_str(),
-                    "max" | "min" | "abs" | "floor" | "ceil" | "round" | "sqrt" | "pow"
+                    "max" | "min" | "abs" | "floor" | "ceil" | "round" | "sqrt" | "pow" | "random"
                 )
             {
                 return self.lower_math_call(property, args, span, lowerer);
@@ -1069,6 +1314,15 @@ impl FunctionBuilder {
                 args: call_args,
             });
             return result.map_or(Value::Null, Value::Local);
+        }
+
+        // JavaScript conversion globals (`Number(x)` etc.): user bindings win.
+        if let ExprKind::Ident(name) = &callee.kind {
+            if matches!(name.as_str(), "Number" | "String" | "Boolean")
+                && self.lookup_binding(name).is_none()
+            {
+                return self.lower_conversion(name, args, span, lowerer);
+            }
         }
 
         // A local binding of function type: load the closure value and call it.
@@ -1166,5 +1420,24 @@ impl FunctionBuilder {
             args,
         });
         result.map_or(Value::Null, Value::Local)
+    }
+}
+
+/// Static `typeof` name for a concrete IR type/value pair.
+fn typeof_name(ty: &IrType, value: &Value) -> Option<&'static str> {
+    match value {
+        Value::Null => return Some("object"),
+        Value::Undefined => return Some("undefined"),
+        _ => {}
+    }
+    match ty {
+        IrType::Number => Some("number"),
+        IrType::BigInt => Some("bigint"),
+        IrType::Boolean => Some("boolean"),
+        IrType::String => Some("string"),
+        IrType::Array(_) | IrType::Object(_) => Some("object"),
+        IrType::Function { .. } => Some("function"),
+        IrType::Undefined | IrType::Void => Some("undefined"),
+        IrType::Dynamic | IrType::Opaque => None,
     }
 }

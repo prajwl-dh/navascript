@@ -6,7 +6,7 @@ and the intent to grow toward broad compatibility. Status values mirror
 
 > Full TypeScript compatibility is a long-term target. The Phase 7 compatibility
 > suite (`tests/compatibility/corpus/`, report in `docs/COMPATIBILITY_REPORT.md`)
-> measures a representative subset: 29 executed cases pass (25 matches and 4
+> measures a representative subset: 30 executed cases pass (26 matches and 4
 > documented divergences); 9 unsupported cases are skipped. Do not claim
 > compatibility beyond what that report and `COMPATIBILITY.md` prove.
 
@@ -153,6 +153,10 @@ and the intent to grow toward broad compatibility. Status values mirror
 - [x] `await promise` (Phase 6; ADR-0029) — unwraps a promise synchronously in
   an async function or at program scope; `await` in a non-async function is
   diagnosed.
+- [x] `typeof expr` (ADR-0041) — yields the JavaScript type name (`"number"`,
+  `"string"`, `"boolean"`, `"bigint"`, `"object"` for arrays/objects/`null`,
+  `"function"`, `"undefined"`); tagged values dispatch on their runtime tag
+  and nullable receivers test null at runtime.
 - [x] Closures / captured environments (Phase 6; ADR-0027) — captured bindings
   are shared cells, so closures observe assignments in the enclosing frame and
   vice versa; nested closures share the same cell. `this` is captured by value.
@@ -270,6 +274,20 @@ and the intent to grow toward broad compatibility. Status values mirror
 - [x] Numeric globals (ADR-0040): `parseInt` (decimal/0x-prefix, trailing
   junk ignored, `NaN` when no digits), `parseFloat` (prefix parse), `isNaN`,
   `isFinite` — numeric arguments only.
+- [x] Conversions and utilities (ADR-0041): `Number(x)`, `String(x)`,
+  `Boolean(x)` with JavaScript conversion semantics for primitives (booleans
+  via truthiness, strings via full-string parse, `null`→0/`"null"`,
+  `undefined`→`NaN`/`"undefined"`, tagged values by payload);
+  `Array.isArray` (live GC arrays only — parsed JSON containers report
+  `false`); `String.fromCharCode` (UTF-16 code units) and
+  `String.fromCodePoint` (range-checked); `Object.assign` (new target-shaped
+  object, overlapping fields only); `Date.now()` (epoch milliseconds);
+  `Math.random()` ([0,1) from the OS RNG); `console.error` (stderr twin of
+  `console.log`); and utility globals `range(count)` (number array),
+  `assert(cond, message)` (fatal diagnostic on failure), `sleep(ms)`
+  (blocking), `exit(code)` (process status, low byte), `get_env(name)`
+  (string or `null`). All are shadowable by user declarations where the
+  `Math`/`Promise` interception pattern applies.
 - [x] Closures (Phase 6, ADR-0027) — function values are runtime objects with
   a code pointer and captured bindings; closures receive the object as a hidden
   parameter and use the typed object slot accessors. Allocations live in the

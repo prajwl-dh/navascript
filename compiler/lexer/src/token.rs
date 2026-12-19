@@ -90,6 +90,7 @@ pub enum TokenKind {
     TemplateMiddle,
     TemplateTail,
     TemplateNoSubstitution,
+    Typeof,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -163,6 +164,7 @@ pub(super) fn keyword(word: &str) -> TokenKind {
         "finally" => TokenKind::Finally,
         "async" => TokenKind::Async,
         "await" => TokenKind::Await,
+        "typeof" => TokenKind::Typeof,
         "switch" => TokenKind::Switch,
         "case" => TokenKind::Case,
         "default" => TokenKind::Default,

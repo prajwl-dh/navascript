@@ -569,3 +569,44 @@ int navascript_is_nan(double value) {
 int navascript_is_finite(double value) {
     return isfinite(value) != 0;
 }
+
+/* ----------------------- conversion helpers ----------------------------- */
+
+char *navascript_bigint_to_string(int64_t value) {
+    char buffer[32];
+    snprintf(buffer, sizeof(buffer), "%lld", (long long)value);
+    char *result = (char *)navascript_alloc(strlen(buffer) + 1);
+    strcpy(result, buffer);
+    return result;
+}
+
+char *navascript_bool_to_string(int value) {
+    return copy_string(value ? "true" : "false");
+}
+
+double navascript_bool_to_number(int value) {
+    return value != 0 ? 1.0 : 0.0;
+}
+
+double navascript_bigint_to_number(int64_t value) {
+    return (double)value;
+}
+
+double navascript_number_from_string(const char *text) {
+    require_string(text, "Number: null string");
+    while (isspace((unsigned char)*text)) {
+        ++text;
+    }
+    if (*text == '\0') {
+        return 0.0;
+    }
+    char *end = NULL;
+    double value = strtod(text, &end);
+    if (end == text) {
+        return NAN;
+    }
+    while (isspace((unsigned char)*end)) {
+        ++end;
+    }
+    return *end == '\0' ? value : NAN;
+}

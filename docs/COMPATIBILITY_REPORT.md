@@ -21,13 +21,13 @@ arbitrary failure cannot count as a pass where an exact output is pinned.
 
 | Outcome | Cases |
 | --- | ---: |
-| Passed (observed behaviour matched the expectation) | 29 |
+| Passed (observed behaviour matched the expectation) | 30 |
 | Failed (behaviour contradicted the expectation) | 0 |
 | Skipped (documented unsupported feature) | 9 |
 | Blocked (tool unavailable) | 0 |
-| **Total** | **38** |
+| **Total** | **39** |
 
-Executed-pass rate: 100.0% (29/29 executed cases).
+Executed-pass rate: 100.0% (30/30 executed cases).
 
 ## Results
 
@@ -70,6 +70,7 @@ Executed-pass rate: 100.0% (29/29 executed cases).
 | `switch` | runtime | match | pass | Switch statements with fallthrough |
 | `template_literals` | runtime | match | pass | Template literals with substitutions |
 | `type_error` | known-difference | differ | pass | Incompatible assignment diagnostics |
+| `typeof_conversions` | runtime | match | pass | typeof operator and conversion globals |
 | `virtual_dispatch` | runtime | skip | skip | Virtual method dispatch |
 
 ## Known differences and skipped cases

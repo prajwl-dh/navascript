@@ -119,6 +119,13 @@ for the driver's build pipeline.
 | `void navascript_console_log_value(void *, const char *)` | descriptor-driven printing of arrays, objects, functions and tagged values (ADR-0037) |
 | `char *navascript_json_stringify(void *, const char *)` | compact JSON serialization over the descriptor printer (ADR-0040) |
 | `NavaScriptValue *navascript_json_parse(const char *)` | JSON text to tagged boxes (containers under tags 7/8; fatal on syntax errors) |
+| `const char *navascript_typeof_tag(double)` | JavaScript `typeof` name for a runtime tag |
+| `char *navascript_dynamic_to_string(NavaScriptValue *)`, `double navascript_dynamic_to_number(NavaScriptValue *)` | `String(any)` / `Number(any)` conversions |
+| `int navascript_gc_is_array(void *)` | live GC array-block check for `Array.isArray` |
+| `char *navascript_str_from_codes(NavaScriptArray *, int64_t)` | `String.fromCharCode` (mode 0) / `fromCodePoint` (mode 1) |
+| `double navascript_date_now(void)`, `double navascript_math_random(void)` | epoch milliseconds; uniform [0,1) |
+| `void navascript_{assert,sleep,exit}(...)`, `char *navascript_get_env(const char *)` | utility globals (`assert` is fatal on failure) |
+| `void navascript_console_error_{f64,i64,bool,str,value}(...)` | `console.error` stderr counterparts |
 
 Field names are stored for future reflection/debugging; field access by the
 compiler uses the index in the inferred type's sorted field list. Bounds are

@@ -249,7 +249,7 @@ pub(super) fn emit_instruction(
             }
             // Aggregates and tagged values print through the descriptor-driven
             // runtime printer; the primitive overloads below stay for scalars.
-            if callee == "console.log" {
+            if callee == "console.log" || callee == "console.error" {
                 if let (Some(arg), Some(ty)) = (args.first(), arg_tys.first()) {
                     if matches!(
                         ty,
@@ -260,18 +260,23 @@ pub(super) fn emit_instruction(
                             | IrType::Undefined
                     ) {
                         let descriptor = type_descriptor(ty).ok_or_else(|| CodegenError {
-                            message: format!("cannot describe '{}' for console.log", ty.display()),
+                            message: format!("cannot describe '{}' for {callee}", ty.display()),
                         })?;
                         let symbol =
                             globals
                                 .descriptors
                                 .get(&descriptor)
                                 .ok_or_else(|| CodegenError {
-                                    message: "missing console.log descriptor global".to_owned(),
+                                    message: format!("missing {callee} descriptor global"),
                                 })?;
+                        let value_fn = if callee == "console.error" {
+                            "navascript_console_error_value"
+                        } else {
+                            "navascript_console_log_value"
+                        };
                         let _ = writeln!(
                             out,
-                            "  call void @navascript_console_log_value(ptr {}, ptr {symbol})",
+                            "  call void @{value_fn}(ptr {}, ptr {symbol})",
                             llvm_value(arg)
                         );
                         return Ok(());
@@ -283,7 +288,11 @@ pub(super) fn emit_instruction(
             let widen_bool = matches!(
                 callee.as_str(),
                 "console.log"
+                    | "console.error"
                     | "to_any_bool"
+                    | "assert"
+                    | "bool_to_string"
+                    | "bool_to_number"
                     | "array_includes_bool"
                     | "array_index_of_bool"
                     | "array_push_bool"
@@ -302,32 +311,46 @@ pub(super) fn emit_instruction(
                 })
                 .collect::<Result<Vec<_>, CodegenError>>()?
                 .join(", ");
-            let (name, ret) = if callee == "console.log" {
+            let (name, ret) = if callee == "console.log" || callee == "console.error" {
+                let prefix = if callee == "console.error" {
+                    "navascript_console_error_"
+                } else {
+                    "navascript_console_log_"
+                };
                 let arg_ty = arg_tys.first().cloned();
-                let name = match arg_ty {
-                    Some(IrType::Boolean) => "navascript_console_log_bool",
+                let suffix = match arg_ty {
+                    Some(IrType::Boolean) => "bool",
                     Some(IrType::String) | Some(IrType::Array(_)) | Some(IrType::Object(_)) => {
-                        "navascript_console_log_str"
+                        "str"
                     }
-                    Some(IrType::Number) => "navascript_console_log_f64",
+                    Some(IrType::Number) => "f64",
                     None => {
                         return Err(CodegenError {
-                            message: "console.log requires one argument".to_owned(),
+                            message: format!("{callee} requires one argument"),
                         });
                     }
-                    Some(IrType::BigInt) => "navascript_console_log_i64",
+                    Some(IrType::BigInt) => "i64",
                     Some(other) => {
                         return Err(CodegenError {
-                            message: format!(
-                                "console.log does not support '{}' yet",
-                                other.display()
-                            ),
+                            message: format!("{callee} does not support '{}' yet", other.display()),
                         });
                     }
                 };
-                (name.to_owned(), "void".to_owned())
+                (format!("{prefix}{suffix}"), "void".to_owned())
             } else {
                 let symbol = match callee.as_str() {
+                    "range" => "navascript_array_range".to_owned(),
+                    "get_env" => "navascript_get_env".to_owned(),
+                    "date_now" => "navascript_date_now".to_owned(),
+                    "math_random" => "navascript_math_random".to_owned(),
+                    "gc_is_array" => "navascript_gc_is_array".to_owned(),
+                    "bigint_to_string" => "navascript_bigint_to_string".to_owned(),
+                    "bool_to_string" => "navascript_bool_to_string".to_owned(),
+                    "bool_to_number" => "navascript_bool_to_number".to_owned(),
+                    "bigint_to_number" => "navascript_bigint_to_number".to_owned(),
+                    "dynamic_to_string" => "navascript_dynamic_to_string".to_owned(),
+                    "dynamic_to_number" => "navascript_dynamic_to_number".to_owned(),
+                    "str_from_codes" => "navascript_str_from_codes".to_owned(),
                     "parseInt" => "navascript_parse_int".to_owned(),
                     "parseFloat" => "navascript_parse_float".to_owned(),
                     "isNaN" => "navascript_is_nan".to_owned(),
@@ -371,6 +394,7 @@ pub(super) fn emit_instruction(
                     | "navascript_array_includes_bool"
                     | "navascript_array_includes_ptr"
                     | "navascript_array_includes_str"
+                    | "navascript_gc_is_array"
             );
             let call_ret = if truncates { "i32" } else { &ret };
             match result {

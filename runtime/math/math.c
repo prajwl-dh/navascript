@@ -3,6 +3,7 @@
 #include "navascript_runtime.h"
 
 #include <math.h>
+#include <stdlib.h>
 
 double navascript_math_max(double left, double right) {
     if (isnan(left) || isnan(right)) {
@@ -25,4 +26,8 @@ double navascript_math_round(double value) {
         return value;
     }
     return floor(value + 0.5);
+}
+
+double navascript_math_random(void) {
+    return (double)arc4random() / 4294967296.0;
 }

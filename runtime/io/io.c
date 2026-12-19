@@ -5,10 +5,14 @@
  */
 #include "navascript_runtime.h"
 
+#include <ctype.h>
+#include <errno.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 static int navascript_argc = 0;
 static char **navascript_argv = NULL;
@@ -338,6 +342,30 @@ int navascript_dynamic_equals(NavaScriptValue *left, NavaScriptValue *right) {
         return left->payload.ref == right->payload.ref;
     default:
         return 1; /* null and undefined each equal themselves */
+    }
+}
+
+/* JavaScript `typeof` name for a runtime tag (see navascript_tag_of). */
+const char *navascript_typeof_tag(double tag) {
+    switch ((int64_t)tag) {
+    case 0:
+        return "number";
+    case 1:
+        return "bigint";
+    case 2:
+        return "boolean";
+    case 3:
+        return "string";
+    case 4:
+    case 5:
+    case 7:
+    case 8:
+        return "object";
+    case 6:
+        return "undefined";
+    default:
+        navascript_runtime_error("typeof: corrupt value tag");
+        return "undefined";
     }
 }
 
@@ -706,4 +734,164 @@ NavaScriptValue *navascript_json_parse(const char *text) {
         json_fail(&parser, "trailing characters after value");
     }
     return result;
+}
+
+/* ------------------------- utility globals ------------------------------ */
+
+static void append_utf8(char *buffer, size_t *out, unsigned code) {
+    json_append_utf8(buffer, out, code);
+}
+
+char *navascript_str_from_codes(NavaScriptArray *codes, int64_t mode) {
+    if (codes == NULL) {
+        navascript_runtime_error("String.fromCharCode: null codes");
+    }
+    size_t capacity = (size_t)codes->length * 4 + 1;
+    char *buffer = (char *)malloc(capacity);
+    if (buffer == NULL) {
+        navascript_runtime_error("navascript: out of memory");
+    }
+    size_t out = 0;
+    for (int64_t i = 0; i < codes->length; ++i) {
+        double value = navascript_array_get_f64(codes, i);
+        if (mode == 0) {
+            unsigned code = isnan(value)
+                ? 0u
+                : (unsigned)((uint32_t)(int64_t)trunc(value) & 0xFFFFu);
+            append_utf8(buffer, &out, code);
+        } else {
+            if (isnan(value) || isinf(value) || value < 0 || value > 1114111.0) {
+                free(buffer);
+                navascript_runtime_error("String.fromCodePoint: code point out of range");
+            }
+            unsigned code = (unsigned)trunc(value);
+            if (code >= 0xD800 && code <= 0xDFFF) {
+                free(buffer);
+                navascript_runtime_error("String.fromCodePoint: lone surrogate");
+            }
+            append_utf8(buffer, &out, code);
+        }
+    }
+    char *result = (char *)navascript_alloc(out + 1);
+    memcpy(result, buffer, out + 1);
+    free(buffer);
+    return result;
+}
+
+static double js_full_number(const char *text) {
+    /* JavaScript Number(string): trimmed full parse, empty is 0, junk is NaN. */
+    while (isspace((unsigned char)*text)) {
+        ++text;
+    }
+    if (*text == '\0') {
+        return 0.0;
+    }
+    char *end = NULL;
+    double value = strtod(text, &end);
+    if (end == text) {
+        return NAN;
+    }
+    while (isspace((unsigned char)*end)) {
+        ++end;
+    }
+    return *end == '\0' ? value : NAN;
+}
+
+double navascript_dynamic_to_number(NavaScriptValue *value) {
+    if (value == NULL) {
+        return 0.0;
+    }
+    switch (value->tag) {
+    case 0:
+        return value->payload.number;
+    case 1:
+        return (double)value->payload.bigint;
+    case 2:
+        return value->payload.boolean ? 1.0 : 0.0;
+    case 3: {
+        const char *text = (const char *)value->payload.ref;
+        return text == NULL ? NAN : js_full_number(text);
+    }
+    case 5:
+        return 0.0;
+    case 6:
+        return NAN;
+    default:
+        return NAN;
+    }
+}
+
+char *navascript_dynamic_to_string(NavaScriptValue *value) {
+    if (value == NULL) {
+        return navascript_string_concat("null", "");
+    }
+    switch (value->tag) {
+    case 0:
+        return navascript_number_to_string(value->payload.number);
+    case 1: {
+        char buffer[32];
+        snprintf(buffer, sizeof(buffer), "%lld", (long long)value->payload.bigint);
+        char *result = (char *)navascript_alloc(strlen(buffer) + 1);
+        strcpy(result, buffer);
+        return result;
+    }
+    case 2:
+        return navascript_string_concat(value->payload.boolean ? "true" : "false", "");
+    case 3: {
+        const char *text = (const char *)value->payload.ref;
+        return text == NULL ? navascript_string_concat("null", "") : (char *)text;
+    }
+    case 5:
+        return navascript_string_concat("null", "");
+    case 6:
+        return navascript_string_concat("undefined", "");
+    default:
+        return navascript_string_concat("[object]", "");
+    }
+}
+
+_Noreturn void navascript_exit(double code) {
+    int64_t value = navascript_number_index(code);
+    exit((int)(value & 0xFF));
+}
+
+void navascript_assert(int condition, const char *message) {
+    if (!condition) {
+        char buffer[512];
+        snprintf(buffer, sizeof(buffer), "assertion failed: %s",
+                 message != NULL ? message : "(no message)");
+        navascript_runtime_error(buffer);
+    }
+}
+
+void navascript_sleep(double milliseconds) {
+    if (isnan(milliseconds) || milliseconds < 0) {
+        navascript_runtime_error("sleep: negative or NaN duration");
+    }
+    struct timespec delay;
+    double whole = trunc(milliseconds);
+    delay.tv_sec = (time_t)(whole / 1000.0);
+    delay.tv_nsec = (long)((whole - (double)delay.tv_sec * 1000.0) * 1000000.0);
+    while (nanosleep(&delay, &delay) != 0) {
+        if (errno != EINTR) {
+            break;
+        }
+    }
+}
+
+char *navascript_get_env(const char *name) {
+    if (name == NULL) {
+        navascript_runtime_error("get_env: null name");
+    }
+    const char *value = getenv(name);
+    if (value == NULL) {
+        return NULL;
+    }
+    return navascript_string_concat(value, "");
+}
+
+double navascript_date_now(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_REALTIME, &now);
+    return (double)now.tv_sec * 1000.0 + (double)now.tv_nsec / 1000000.0;
 }

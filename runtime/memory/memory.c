@@ -565,3 +565,17 @@ void navascript_runtime_error(const char *message) {
     fprintf(stderr, "navascript: runtime error: %s\n", message);
     exit(1);
 }
+
+/* Array.isArray: true only for live GC array blocks (parsed arrays are
+ * boxed references and report false — a documented divergence). */
+int navascript_gc_is_array(void *pointer) {
+    if (pointer == NULL) {
+        return 0;
+    }
+    if (!navascript_pointer_map_contains(&navascript_pointer_map, pointer)) {
+        return 0;
+    }
+    NavaScriptGcBlock *block = navascript_block_from_payload(pointer);
+    return block->magic == NAVASCRIPT_BLOCK_MAGIC
+        && block->kind == (uint32_t)NAVASCRIPT_GC_ARRAY;
+}

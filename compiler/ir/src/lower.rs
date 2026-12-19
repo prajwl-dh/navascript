@@ -250,7 +250,7 @@ impl<'a> Lowerer<'a> {
     }
 
     pub(super) fn is_known_builtin(name: &str) -> bool {
-        matches!(name, "console.log")
+        matches!(name, "console.log" | "console.error")
     }
 
     pub(super) fn expr_ty(&self, expr: &Expr) -> IrType {

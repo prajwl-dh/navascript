@@ -19,7 +19,9 @@
 // 59 PercentEq, 60 Question, 61 Eq, 62 Arrow, 63 EqEq, 64 StrictEq,
 // 65 Bang, 66 BangEq, 67 StrictNotEq, 68 Lt, 69 Le, 70 Gt, 71 Ge,
 // 72 AndAnd, 73 OrOr, 74 Amp, 75 Pipe, 76 Unknown, 77 Eof,
-// 78 Switch, 79 Case, 80 Default (append-only; existing numbers are stable).
+// 78 Switch, 79 Case, 80 Default, 81 TemplateHead, 82 TemplateMiddle,
+// 83 TemplateTail, 84 TemplateNoSubstitution, 85 Typeof
+// (append-only; existing numbers are stable).
 
 export class Lexed {
     kinds: number[];
@@ -163,6 +165,7 @@ function keyword(word: string): number {
     if (word == "finally") { return 33; }
     if (word == "async") { return 34; }
     if (word == "await") { return 35; }
+    if (word == "typeof") { return 85; }
     if (word == "switch") { return 78; }
     if (word == "case") { return 79; }
     if (word == "default") { return 80; }

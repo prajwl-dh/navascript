@@ -1,0 +1,18 @@
+// Utility globals: range, env lookup, assert, sleep, Date.now, Math.random,
+// Object.assign (non-mutating, target-shaped), and console.error (stderr).
+let target = { a: 1, b: 2 };
+let merged = Object.assign(target, { b: 9, c: 3 });
+console.log(merged.a);
+console.log(merged.b);
+console.log(target.b);
+console.log(Object.keys(merged).join(","));
+let r = Math.random();
+console.log(r >= 0 && r < 1);
+console.log(Date.now() > 0);
+console.log(range(4).join(","));
+console.log(get_env("NAVASCRIPT_UTILS_EXAMPLE_ENV") == null);
+assert(1 < 2, "math broke");
+console.log("assert ok");
+sleep(1);
+console.error("to stderr");
+console.log("to stdout");

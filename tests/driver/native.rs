@@ -811,6 +811,58 @@ fn json_runs_natively() {
     let _ = std::fs::remove_file(binary);
 }
 
+#[test]
+fn typeof_and_conversions_run_natively() {
+    let Some(binary) = compile("typeof_conversions.ns", "typeof-conversions", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary)
+        .output()
+        .expect("run typeof/conversions");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "number\nstring\nboolean\nbigint\nobject\nundefined\nobject\nobject\n\
+         function\nstring\nobject\nstring\nobject\n42\n0\nNaN\n1\n0\nNaN\n42\n\
+         true\nnull\nundefined\n7\nfalse\ntrue\nfalse\n3\n3\ntrue\ntrue\nfalse\nHi\n\u{1F600}\n"
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn utility_globals_run_natively() {
+    let Some(binary) = compile("utils.ns", "utils", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary).output().expect("run utils");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "to stderr\n");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "1\n9\n2\na,b\ntrue\ntrue\n0,1,2,3\ntrue\nassert ok\nto stdout\n"
+    );
+    let _ = std::fs::remove_file(binary);
+}
+
+#[test]
+fn exit_global_terminates_with_code() {
+    let Some(binary) = compile("exit_demo.ns", "exit-demo", &[]) else {
+        return;
+    };
+    let output = Command::new(&binary).output().expect("run exit demo");
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "before exit\n");
+    let _ = std::fs::remove_file(binary);
+}
+
 fn gc_expected_output() -> &'static str {
     "alive\nkept\nbeta\nalpha\nhello pre-world\nalpha|beta\nparam:beta\nitem-2-tail\nababab\ntrue\nalive\n"
 }

@@ -516,3 +516,28 @@ char *navascript_json_stringify(void *value, const char *descriptor) {
     free(sink.buffer);
     return result;
 }
+
+/* console.error mirrors console.log to stderr. */
+void navascript_console_error_f64(double value) {
+    char buffer[64];
+    navascript_format_number(value, buffer, sizeof(buffer));
+    fprintf(stderr, "%s\n", buffer);
+}
+
+void navascript_console_error_i64(int64_t value) {
+    fprintf(stderr, "%lld\n", (long long)value);
+}
+
+void navascript_console_error_bool(int value) {
+    fprintf(stderr, "%s\n", value ? "true" : "false");
+}
+
+void navascript_console_error_str(const char *value) {
+    fprintf(stderr, "%s\n", value ? value : "null");
+}
+
+void navascript_console_error_value(void *value, const char *descriptor) {
+    PrintSink sink = {stderr, NULL, 0, 0, 0, 0};
+    print_typed_value(&sink, value, descriptor);
+    sink_putc(&sink, '\n');
+}

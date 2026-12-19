@@ -158,10 +158,15 @@ impl FunctionBuilder {
                 Value::Local(result)
             }
             ExprKind::Unary { op, operand } => {
+                if *op == AstUnaryOp::Typeof {
+                    return self.lower_typeof(operand, lowerer);
+                }
                 let operand_ty = lowerer.expr_ty(operand);
                 let operand = self.lower_expr(operand, lowerer);
                 match op {
                     AstUnaryOp::Pos => operand,
+                    // Handled by the early return above; kept for exhaustiveness.
+                    AstUnaryOp::Typeof => operand,
                     AstUnaryOp::Neg | AstUnaryOp::Not => {
                         let result = self.fresh_value();
                         self.emit(Instruction::Unary {

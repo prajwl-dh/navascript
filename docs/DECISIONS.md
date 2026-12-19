@@ -992,6 +992,42 @@ a new number and references the old one. Keep entries short and factual.
 
 ---
 
+## ADR-0041 — Utility surface: typeof, conversions, and everyday helpers
+
+- **Date:** 2026-12-18
+- **Status:** Accepted
+- **Context:** After ADR-0040's data-structure stdlib, everyday programs
+  still lacked basic utilities: type inspection (`typeof`), JS conversion
+  globals, `Array.isArray`, char-code construction, `Object.assign`,
+  `Date.now`, `Math.random`, stderr output, and small helpers for ranges,
+  assertions, sleeping, exiting, and environment access.
+- **Decision:** Implement them end-to-end. `typeof` is a real unary
+  operator (new token appended at discriminant 85 in both lexers): static
+  types fold to string literals, tagged values dispatch through
+  `navascript_typeof_tag`, and nullable receivers test null at runtime.
+  Conversions follow JavaScript semantics per operand kind, with tagged
+  values converting by payload (`reference` values become `NaN`/`"[object]"`).
+  `String.fromCharCode`/`fromCodePoint` take a number-array argument rather
+  than C varargs — Darwin variadic FP passing from textual LLVM IR proved
+  unreliable in probing (doubles read back as zero), so the array ABI is
+  used instead. `Object.assign` is non-mutating and target-shaped (extra
+  source fields ignored, consistent with fixed-length arrays).
+  `Array.isArray` consults the GC pointer map, so only live arrays pass
+  (parsed JSON containers are boxed references and report `false`).
+  `console.error` mirrors `console.log` onto stderr through the same
+  descriptor printer. Utility globals (`range`, `assert`, `sleep`, `exit`,
+  `get_env`) are seeded builtins with runtime helpers; `Date.now` and
+  statics follow the established Ident-interception pattern.
+- **Consequences:** New corpus case `typeof_conversions` matches Node
+  (39 cases, 30 executed); examples `typeof_conversions.ns`, `utils.ns`,
+  `exit_demo.ns` with native tests (including exit-code and stderr
+  assertions); C asserts for `gc_is_array`, `date_now`, `math_random`, and
+  char-code construction. Divergences are documented in the spec:
+  `Array.isArray` on parsed containers, `String()` of references, and
+  non-mutating `Object.assign`.
+
+---
+
 ## Template for new decisions
 
 ```

@@ -82,6 +82,7 @@ impl<'a> Checker<'a> {
             ExprKind::Unary { op, operand } => {
                 let ty = self.infer_expr(operand);
                 match op {
+                    UnaryOp::Typeof => Type::String,
                     UnaryOp::Not => Type::Boolean,
                     UnaryOp::Neg | UnaryOp::Pos if self.is_bigint(&ty) => Type::BigInt,
                     UnaryOp::Neg | UnaryOp::Pos if matches!(ty, Type::Number | Type::Unknown) => {
@@ -174,6 +175,57 @@ impl<'a> Checker<'a> {
                         self.types.insert(expr.span, result.clone());
                         return result;
                     }
+                    if object_name == Some("Object")
+                        && self.symbols.lookup("Object").is_none()
+                        && property == "assign"
+                    {
+                        let result = self.infer_object_assign(args, expr.span);
+                        self.types.insert(expr.span, result.clone());
+                        return result;
+                    }
+                    if object_name == Some("Date")
+                        && self.symbols.lookup("Date").is_none()
+                        && property == "now"
+                    {
+                        self.method_arity(args, 0, 0, expr.span, "Date.now");
+                        for arg in args {
+                            self.infer_expr(arg);
+                        }
+                        self.types.insert(expr.span, Type::Number);
+                        return Type::Number;
+                    }
+                    if object_name == Some("Array")
+                        && self.symbols.lookup("Array").is_none()
+                        && property == "isArray"
+                    {
+                        self.method_arity(args, 1, 1, expr.span, "Array.isArray");
+                        for arg in args {
+                            self.infer_expr(arg);
+                        }
+                        self.types.insert(expr.span, Type::Boolean);
+                        return Type::Boolean;
+                    }
+                    // `String` is seeded as the conversion global; its seed
+                    // span (0..0 in file 0) distinguishes it from a user
+                    // binding, which keeps the statics interception.
+                    let string_is_seed = match self.symbols.lookup("String") {
+                        None => true,
+                        Some(symbol) => {
+                            symbol.span.start == 0
+                                && symbol.span.end == 0
+                                && symbol.span.file == navascript_ast::FileId(0)
+                        }
+                    };
+                    if object_name == Some("String")
+                        && string_is_seed
+                        && matches!(property.as_str(), "fromCharCode" | "fromCodePoint")
+                    {
+                        for arg in args {
+                            self.expect_number_arg(arg, property);
+                        }
+                        self.types.insert(expr.span, Type::String);
+                        return Type::String;
+                    }
                 }
                 // `Math` object: intercepted like `Promise` below; user
                 // bindings named `Math` win via the lookup check.
@@ -185,7 +237,15 @@ impl<'a> Checker<'a> {
                         && self.symbols.lookup("Math").is_none()
                         && matches!(
                             property.as_str(),
-                            "max" | "min" | "abs" | "floor" | "ceil" | "round" | "sqrt" | "pow"
+                            "max"
+                                | "min"
+                                | "abs"
+                                | "floor"
+                                | "ceil"
+                                | "round"
+                                | "sqrt"
+                                | "pow"
+                                | "random"
                         )
                     {
                         let result = self.infer_math_call(property, args, expr.span);
@@ -441,10 +501,35 @@ impl<'a> Checker<'a> {
     }
 }
 
+/// Field map for object-like types (object literals, class instances,
+/// intersections of those), or `None` for non-object types.
+fn object_field_map(ty: &Type) -> Option<std::collections::BTreeMap<String, Type>> {
+    match ty {
+        Type::Object(fields) => Some(fields.clone()),
+        Type::ClassInstance { fields, .. } => Some(fields.iter().cloned().collect()),
+        Type::Intersection(members) => {
+            let mut merged = std::collections::BTreeMap::new();
+            for member in members {
+                let part = object_field_map(member)?;
+                merged.extend(part);
+            }
+            Some(merged)
+        }
+        _ => None,
+    }
+}
+
 impl<'a> Checker<'a> {
     /// `Math.max/min/abs/floor/ceil/round/sqrt/pow`: all take numbers and
     /// return a number; `max`/`min` are variadic (including zero arguments).
     fn infer_math_call(&mut self, property: &str, args: &[Expr], span: Span) -> Type {
+        if property == "random" {
+            self.method_arity(args, 0, 0, span, property);
+            for arg in args {
+                self.infer_expr(arg);
+            }
+            return Type::Number;
+        }
         let expected = if property == "pow" { 2 } else { 1 };
         let variadic = matches!(property, "max" | "min");
         if !variadic && args.len() != expected {
@@ -944,6 +1029,69 @@ impl<'a> Checker<'a> {
                 Type::Any
             }
         }
+    }
+
+    /// `Object.assign(target, ...sources)`: sources must be assignable to
+    /// the target type; the result has the target's type (a new object).
+    fn infer_object_assign(&mut self, args: &[Expr], span: Span) -> Type {
+        if args.is_empty() {
+            self.error(
+                "Object.assign: expected at least 1 arguments, found 0",
+                span,
+            );
+            return Type::Error;
+        }
+        let target_ty = resolve_named_type(&self.infer_expr(&args[0]), &self.aliases);
+        let object_like = matches!(
+            target_ty,
+            Type::Object(_)
+                | Type::ClassInstance { .. }
+                | Type::Intersection(_)
+                | Type::Any
+                | Type::Unknown
+                | Type::Error
+        );
+        if !object_like {
+            self.error(
+                format!(
+                    "Object.assign requires an object, found '{}'",
+                    target_ty.display()
+                ),
+                args[0].span,
+            );
+            return Type::Error;
+        }
+        for source in &args[1..] {
+            let source_ty = resolve_named_type(&self.infer_expr(source), &self.aliases);
+            // Sources contribute only their overlapping fields (extra fields
+            // are ignored, missing ones keep the target's values), so only
+            // overlapping field types must be compatible.
+            let target_fields = object_field_map(&target_ty);
+            let source_fields = object_field_map(&source_ty);
+            let mut compatible = true;
+            if let (Some(target_fields), Some(source_fields)) = (target_fields, source_fields) {
+                for (name, target_field_ty) in &target_fields {
+                    if let Some(source_field_ty) = source_fields.get(name) {
+                        if !is_assignable(target_field_ty, source_field_ty, &self.aliases) {
+                            compatible = false;
+                        }
+                    }
+                }
+            } else if !matches!(source_ty, Type::Any | Type::Unknown | Type::Error) {
+                compatible = false;
+            }
+            if !compatible {
+                self.error(
+                    format!(
+                        "Object.assign source has type '{}', expected '{}'",
+                        source_ty.display(),
+                        target_ty.display()
+                    ),
+                    source.span,
+                );
+            }
+        }
+        target_ty
     }
 
     fn infer_object_util(&mut self, property: &str, args: &[Expr], span: Span) -> Type {

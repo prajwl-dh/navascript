@@ -413,3 +413,18 @@ double navascript_array_index_of_str(NavaScriptArray *array, const char *value) 
     }
     return -1.0;
 }
+
+/* Utility global: [0, 1, ..., count-1] as a number array (negative or NaN
+ * counts yield the empty array). */
+NavaScriptArray *navascript_array_range(double count_value) {
+    int64_t count = 0;
+    if (!isnan(count_value) && count_value > 0) {
+        double truncated = trunc(count_value);
+        count = truncated >= 9223372036854775808.0 ? INT64_MAX : (int64_t)truncated;
+    }
+    NavaScriptArray *result = navascript_array_new(count, 0);
+    for (int64_t i = 0; i < count; ++i) {
+        navascript_array_set_f64(result, i, (double)i);
+    }
+    return result;
+}

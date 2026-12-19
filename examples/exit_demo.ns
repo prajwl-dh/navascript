@@ -1,0 +1,4 @@
+// `exit(code)` terminates the process with the given status code.
+console.log("before exit");
+exit(3);
+console.log("unreachable");

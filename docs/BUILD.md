@@ -223,10 +223,13 @@ code 1.
   Rust-compatible Unicode classification (ADR-0035), plus tagged-value
   (`to_any_*`, `as_*`, `tag_of`) and GC (`collect`, `live_bytes`) builtins
   (ADR-0034/0036), the ADR-0040 stdlib (string/array methods, `Object`
-  utilities, `JSON`, `parseInt`/`parseFloat`/`isNaN`/`isFinite`) — whose
+  utilities, `JSON`, `parseInt`/`parseFloat`/`isNaN`/`isFinite`, `typeof`,
+  `Number`/`String`/`Boolean` conversions, `Array.isArray`,
+  `String.fromCharCode`, `Object.assign`, `Date.now`, `Math.random`,
+  `console.error`, `range`/`assert`/`sleep`/`exit`/`get_env`) — whose
   documented divergences include non-mutating `push`/`reverse`, ASCII-only
   case mapping, byte indexes, element-only callbacks, and O(n²) push-based
-  accumulation in `map`/`filter`.
+  accumulation in `map`/`filter` (ADR-0040/0041).
 - Debug builds apply IR folding/DCE only and use `llc -O0`; source-level debug
   info is Phase 11. The optimization pass set and benchmark results are in
   `docs/BENCHMARKS.md` (ADR-0031).

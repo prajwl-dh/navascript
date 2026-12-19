@@ -138,6 +138,13 @@ impl<'a> Checker<'a> {
                 ret: Box::new(Type::Void),
             },
         );
+        console.insert(
+            "error".to_owned(),
+            Type::Function {
+                params: vec![Type::Unknown],
+                ret: Box::new(Type::Void),
+            },
+        );
         self.symbols.insert(Symbol {
             name: "console".to_owned(),
             kind: SymbolKind::Variable,
@@ -194,7 +201,7 @@ impl<'a> Checker<'a> {
             builtin(
                 "array_push_number",
                 vec![number_array.clone(), number.clone()],
-                number_array,
+                number_array.clone(),
             ),
             builtin(
                 "array_push_string",
@@ -213,6 +220,17 @@ impl<'a> Checker<'a> {
             builtin("parseFloat", vec![string.clone()], number.clone()),
             builtin("isNaN", vec![number.clone()], Type::Boolean),
             builtin("isFinite", vec![number.clone()], Type::Boolean),
+            // JavaScript conversion globals (Unknown accepts any value;
+            // conversion semantics live in IR lowering).
+            builtin("Number", vec![Type::Unknown], number.clone()),
+            builtin("String", vec![Type::Unknown], string.clone()),
+            builtin("Boolean", vec![Type::Unknown], Type::Boolean),
+            // Utility globals (ADR-0040).
+            builtin("assert", vec![Type::Boolean, string.clone()], Type::Void),
+            builtin("range", vec![number.clone()], number_array.clone()),
+            builtin("sleep", vec![number.clone()], Type::Void),
+            builtin("exit", vec![number.clone()], Type::Void),
+            builtin("get_env", vec![string.clone()], string.clone()),
             // `Unknown` accepts any argument (like `console.log`'s parameter);
             // the runtime tags the reference without inspecting it.
             builtin("to_any_ref", vec![Type::Unknown], Type::Any),

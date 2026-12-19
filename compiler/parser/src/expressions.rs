@@ -125,6 +125,7 @@ impl<'a> Parser<'a> {
             TokenKind::Bang => UnaryOp::Not,
             TokenKind::Minus => UnaryOp::Neg,
             TokenKind::Plus => UnaryOp::Pos,
+            TokenKind::Typeof => UnaryOp::Typeof,
             _ => return self.parse_postfix(),
         };
         let start = self.current().start;

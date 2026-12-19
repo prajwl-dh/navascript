@@ -99,6 +99,18 @@ int navascript_runtime_test_main(void) {
     assert(navascript_parse_float("2.5x") == 2.5);
     assert(navascript_is_nan(NAN));
     assert(!navascript_is_finite(INFINITY));
+    assert(navascript_date_now() > 0.0);
+    {
+        double roll = navascript_math_random();
+        assert(roll >= 0.0 && roll < 1.0);
+        NavaScriptArray *codes = navascript_array_new(2, 0);
+        navascript_array_set_f64(codes, 0, 72.0); /* 'H' */
+        navascript_array_set_f64(codes, 1, 105.0); /* 'i' */
+        assert(strcmp(navascript_str_from_codes(codes, 0), "Hi") == 0);
+        assert(navascript_gc_is_array(codes) == 1);
+        assert(navascript_gc_is_array(NULL) == 0);
+        assert(navascript_gc_is_array((void *)"literal") == 0);
+    }
 
     /* Unicode flags: 1 whitespace, 2 alphabetic, 4 numeric. */
     assert(navascript_char_class(' ') == 1.0);
