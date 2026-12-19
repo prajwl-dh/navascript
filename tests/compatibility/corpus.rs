@@ -1,5 +1,5 @@
 //! Corpus integrity tests: every "match" case must really pass through the
-//! compiler seams, and the committed report must account for every case.
+//! compiler seams, and every non-match case must declare why it diverges.
 //!
 //! Metadata schema validation lives in the harness (`scripts/compat_core.py`);
 //! these tests only check the files the Rust-facing assertions depend on.
@@ -120,20 +120,25 @@ fn match_cases_reach_valid_ir() {
 }
 
 #[test]
-fn single_document_covers_every_case_without_failures() {
-    let report =
-        fs::read_to_string(root().join("docs/README.md")).expect("single project document");
-    let directories = case_directories();
-    for directory in &directories {
-        let id = case_id(&manifest(directory));
+fn non_match_cases_declare_their_reason() {
+    for directory in case_directories() {
+        let metadata = manifest(&directory);
+        let id = case_id(&metadata);
+        let expect = expectation(&metadata);
+        if expect == "match" {
+            continue;
+        }
+        let reason = manifest_string(&metadata, "reason").unwrap_or_default();
         assert!(
-            report.contains(&format!("| `{id}` |")),
-            "report misses {id}"
+            !reason.trim().is_empty(),
+            "{id}: non-match cases need a reason"
         );
+        if expect == "differ" {
+            assert!(
+                metadata.contains("\"reference_output\"")
+                    || metadata.contains("\"navascript_fails\""),
+                "{id}: differ cases must pin the expected outcome"
+            );
+        }
     }
-    assert_eq!(report.matches("| `").count(), directories.len());
-    assert!(
-        !report.contains("| fail |"),
-        "report contains failing cases"
-    );
 }

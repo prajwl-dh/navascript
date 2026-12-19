@@ -35,7 +35,7 @@ def render_report(cases: Iterable[Any], results: dict[str, str]) -> str:
         "paths, so a rerun with the same toolchain is byte-identical. The reference",
         "is the runtime behaviour of the JavaScript emitted by `tsc` (which emits",
         "even when it reports type errors); `type_error` records that deliberate",
-        "choice. Skipped cases are declared in `docs/README.md` and are not",
+        "choice. Skipped cases are declared in the corpus case manifests and are not",
         "executed. Known-difference cases pin both the reference output and the",
         "expected NavaScript outcome (exact output or build failure), so an",
         "arbitrary failure cannot count as a pass where an exact output is pinned.",
