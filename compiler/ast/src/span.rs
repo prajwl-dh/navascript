@@ -1,6 +1,6 @@
 //! Source positions shared by every compiler phase.
 
-/// Identifies a source file. Phase 1 parses a single file, so `FileId(0)`.
+/// Identifies a source file. The parser parses a single file, so `FileId(0)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FileId(pub u32);
 

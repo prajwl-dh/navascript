@@ -1,7 +1,7 @@
-//! Cross-crate integration tests for the Phase 2 pipeline: parse → check.
+//! Cross-crate integration tests for the pipeline: parse → check.
 //!
 //! Both crates are used only through their public seams, so these tests
-//! describe the contract the driver and Phase 3 IR lowering rely on.
+//! describe the contract the driver and IR lowering rely on.
 
 use navascript_parser::parse;
 use navascript_typechecker::check;

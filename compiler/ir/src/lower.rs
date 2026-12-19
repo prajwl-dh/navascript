@@ -1,4 +1,4 @@
-//! AST → IR lowering. All control flow, scoping and slot allocation decisions
+//! AST → IR lowering. All control flow, scoping and slot allocation choices
 //! are hidden behind `lower`.
 
 use std::collections::HashMap;

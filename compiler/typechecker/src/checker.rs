@@ -127,8 +127,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Minimal built-in surface needed by the fibonacci acceptance program.
-    /// The real stdlib arrives in Phase 5.
+    /// Built-in surface seeded before checking user code.
     pub(super) fn seed_builtins(&mut self) {
         let mut console = BTreeMap::new();
         console.insert(

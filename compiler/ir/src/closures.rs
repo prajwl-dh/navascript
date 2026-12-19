@@ -94,7 +94,7 @@ impl FunctionBuilder {
         let name = lowerer.fresh_closure_name("__navascript_arrow_");
         let function = build_closure_function(
             &name,
-            &ArrowSpec {
+            &ArrowShape {
                 params,
                 body,
                 is_async,
@@ -176,7 +176,7 @@ impl FunctionBuilder {
 }
 
 /// The arrow being lowered: its parameters, body and async flag.
-struct ArrowSpec<'a> {
+struct ArrowShape<'a> {
     params: &'a [Param],
     body: &'a ArrowBody,
     is_async: bool,
@@ -185,17 +185,17 @@ struct ArrowSpec<'a> {
 /// Build the closure function for an arrow. The environment is parameter 0.
 fn build_closure_function(
     name: &str,
-    spec: &ArrowSpec<'_>,
+    shape: &ArrowShape<'_>,
     fn_ty: &IrType,
     captures: &[CaptureSpec],
     span: Span,
     lowerer: &mut Lowerer,
 ) -> super::ir::IrFunction {
-    let ArrowSpec {
+    let ArrowShape {
         params,
         body,
         is_async,
-    } = spec;
+    } = shape;
     let ret = match fn_ty {
         IrType::Function { ret, .. } => (**ret).clone(),
         _ => IrType::Opaque,

@@ -1,4 +1,4 @@
-// Phase 8.1: `any` and mixed unions use a runtime-tagged value.
+// `any` and mixed unions use a runtime-tagged value.
 let number_value: any = to_any_number(42);
 console.log(tag_of(number_value));
 console.log(as_number(number_value));

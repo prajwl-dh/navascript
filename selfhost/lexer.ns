@@ -1,4 +1,4 @@
-// Self-hosted NavaScript lexer (Phase 9).
+// Self-hosted NavaScript lexer.
 //
 // Mirrors the Rust `navascript-lexer` seam: `tokenize(source: string)` returns
 // token and error arrays with half-open byte spans. Token kind numbers match

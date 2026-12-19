@@ -1,5 +1,5 @@
 //! Differential tests: the self-hosted lexer must produce the same tokens and
-//! errors as the Rust `navascript-lexer` on the same source text (Phase 9).
+//! errors as the Rust `navascript-lexer` on the same source text.
 
 use std::fs;
 use std::path::{Path, PathBuf};

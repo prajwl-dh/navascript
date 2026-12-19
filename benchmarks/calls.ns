@@ -1,4 +1,4 @@
-// Small helper calls that the IR inliner can absorb (Phase 8 benchmark).
+// Small helper calls that the IR inliner can absorb (benchmark).
 function inc(n: number): number { return n + 1; }
 function twice(n: number): number { return n * 2; }
 let total: number = 0;

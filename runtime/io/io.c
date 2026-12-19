@@ -215,7 +215,7 @@ NavaScriptArray *navascript_array_push_string(NavaScriptArray *array, const char
     return result;
 }
 
-/* Tagged values for `any` and mixed unions (Phase 8.1). The tag is checked on
+/* Tagged values for `any` and mixed unions. The tag is checked on
  * every unbox, so a wrong cast is a runtime error rather than a reinterpreted
  * pointer. */
 static NavaScriptValue *navascript_box_alloc(void) {

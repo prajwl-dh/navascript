@@ -119,7 +119,7 @@ pub(super) const RUNTIME_DECLS: &[&str] = &[
     "declare double @navascript_live_bytes()",
     "declare ptr @navascript_alloc(i64) nounwind",
     "declare void @navascript_format_number(double, ptr, i64) nounwind",
-    // Phase 9 stdlib: file I/O, process arguments and collection helpers.
+    // Stdlib: file I/O, process arguments and collection helpers.
     "declare ptr @navascript_read_file(ptr) nounwind",
     "declare void @navascript_write_file(ptr, ptr) nounwind",
     "declare ptr @navascript_get_argv() nounwind",

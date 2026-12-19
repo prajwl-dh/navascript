@@ -1,7 +1,7 @@
 //! Command-line parsing and dispatch for the NavaScript compiler.
 //!
 //! The parser is deliberately dependency-free: argument handling is simple in
-//! Phase 0 and a hand-rolled parser keeps the bootstrap compiler easy to build.
+//! and a hand-rolled parser keeps the bootstrap compiler easy to build.
 
 use std::path::{Path, PathBuf};
 

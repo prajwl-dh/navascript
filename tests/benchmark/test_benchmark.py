@@ -1,4 +1,4 @@
-"""Unit tests for the Phase 8 benchmark harness (not the timings themselves).
+"""Unit tests for the benchmark harness (not the timings themselves).
 
 Run with: python3 -m unittest discover -s tests/benchmark -p 'test_*.py'
 """

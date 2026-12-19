@@ -1,4 +1,4 @@
-// Closures and higher-order functions (Phase 6).
+// Closures and higher-order functions.
 function apply(f: (n: number) => number, n: number): number {
     return f(n);
 }

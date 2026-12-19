@@ -1,4 +1,4 @@
-// Stdlib surface needed by a compiler written in NavaScript (Phase 9 readiness).
+// Stdlib surface needed by a compiler written in NavaScript.
 // Usage: self_host_stdlib <input-file> <output-file>
 let args: string[] = get_argv();
 console.log(args.length);

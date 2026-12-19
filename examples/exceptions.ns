@@ -1,4 +1,4 @@
-// Exceptions: same-function try/catch/finally (Phase 6).
+// Exceptions: same-function try/catch/finally.
 try {
     let x = 1;
     throw "bad value";

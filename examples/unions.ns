@@ -1,4 +1,4 @@
-// Unions, intersections, narrowing and optional properties (Phase 6).
+// Unions, intersections, narrowing and optional properties.
 interface Named {
     name: string;
     nickname?: string;

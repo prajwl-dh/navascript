@@ -26,7 +26,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Shared list loop: parse one node, recover on failure, always progress.
+    /// Shared list loop: parse one node, recover on failure, always advances.
     pub(super) fn parse_until<T>(
         &mut self,
         done: impl Fn(TokenKind) -> bool,

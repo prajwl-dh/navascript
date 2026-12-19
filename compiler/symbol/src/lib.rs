@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use navascript_ast::Span;
 
-/// The type language of the Phase 2 checker.
+/// The type language of the checker.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Type {
     Number,

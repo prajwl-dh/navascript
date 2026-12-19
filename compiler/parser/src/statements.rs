@@ -282,7 +282,7 @@ impl<'a> Parser<'a> {
                 self.kind(),
                 TokenKind::Case | TokenKind::Default | TokenKind::RBrace | TokenKind::Eof
             ) {
-                // parse_stmt guarantees progress through parse_until-style
+                // parse_stmt guarantees advancement through parse_until-style
                 // recovery only via parse_block; guard against stalls here.
                 let before = self.pos;
                 if let Some(stmt) = self.parse_stmt() {

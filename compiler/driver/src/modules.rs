@@ -1,7 +1,7 @@
 //! Import-graph discovery for multi-file programs.
 //!
 //! Imported files are resolved from the root file in dependency order and
-//! concatenated into one program for the compiler seams. Phase 8.1 keeps a
+//! concatenated into one program for the compiler seams, with a
 //! source map so diagnostics name the originating file; per-module name
 //! scoping is not supported.
 
