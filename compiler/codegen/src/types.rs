@@ -42,14 +42,14 @@ pub(super) fn index_arg(
                 let _ = writeln!(
                     out,
                     "  %{temp} = call i64 @navascript_number_index(double {})",
-                    llvm_value(value)
+                    backend_value(value)
                 );
                 Ok(format!("%{temp}"))
             }
             Some(IrType::Boolean) => Err(CodegenError {
                 message: "array/string index must be an integer".to_owned(),
             }),
-            _ => Ok(llvm_value(value)),
+            _ => Ok(backend_value(value)),
         },
         _ => Err(CodegenError {
             message: "unsupported array/string index".to_owned(),
@@ -138,7 +138,7 @@ pub(super) fn type_descriptor(ty: &IrType) -> Option<String> {
     }
 }
 
-pub(super) fn llvm_type(ty: &IrType) -> Result<String, String> {
+pub(super) fn backend_type(ty: &IrType) -> Result<String, String> {
     match ty {
         IrType::Number => Ok("double".to_owned()),
         IrType::BigInt => Ok("i64".to_owned()),
@@ -155,8 +155,8 @@ pub(super) fn llvm_type(ty: &IrType) -> Result<String, String> {
 /// Backend floating-point literals require a decimal point. The default
 /// formatting of a float is exponent-only for small or large magnitudes
 /// (`1e-7`), which parses as an integer and is rejected; non-finite values
-/// are emitted as their exact IEEE-754 bit patterns.
-fn llvm_float(value: f64) -> String {
+/// are emitted as their exact floating-point bit patterns.
+fn float_literal(value: f64) -> String {
     if value.is_nan() {
         return "0x7FF8000000000000".to_owned();
     }
@@ -178,11 +178,11 @@ fn llvm_float(value: f64) -> String {
     text
 }
 
-pub(super) fn llvm_value(value: &Value) -> String {
+pub(super) fn backend_value(value: &Value) -> String {
     match value {
         Value::Param(index) => format!("%p{index}"),
         Value::Local(index) => format!("%v{index}"),
-        Value::Number(value) => llvm_float(*value),
+        Value::Number(value) => float_literal(*value),
         Value::BigInt(value) => format!("{value}"),
         Value::Bool(value) => value.to_string(),
         Value::String(id) => format!("@g{id}"),

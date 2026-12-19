@@ -9,13 +9,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 /// The aggressive optimization pipeline used by optimized builds and `--emit-ir`.
-const LLVM_OPT_PASSES: &str = "-passes=default<O3>";
+const OPTIMIZATION_PASSES: &str = "-passes=default<O3>";
 
 /// Run the optimization pipeline over textual backend IR, returning optimized IR.
 /// Shared by native builds and `--emit-ir` so both show the same final code.
-pub fn optimize_llvm_ir(ir: &str) -> Result<String, String> {
-    let mut child = Command::new(llvm_tool("opt"))
-        .arg(LLVM_OPT_PASSES)
+pub fn optimize_backend_ir(ir: &str) -> Result<String, String> {
+    let mut child = Command::new(toolchain_tool("opt"))
+        .arg(OPTIMIZATION_PASSES)
         .arg("-S")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -42,14 +42,14 @@ pub fn optimize_llvm_ir(ir: &str) -> Result<String, String> {
 }
 
 /// Locate the native toolchain installation.
-pub fn llvm_prefix() -> PathBuf {
-    std::env::var_os("LLVM_SYS_231_PREFIX")
+pub fn toolchain_prefix() -> PathBuf {
+    std::env::var_os("NAVASCRIPT_TOOLCHAIN_PREFIX")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/opt/homebrew/opt/llvm"))
 }
 
-fn llvm_tool(name: &str) -> PathBuf {
-    llvm_prefix().join("bin").join(name)
+fn toolchain_tool(name: &str) -> PathBuf {
+    toolchain_prefix().join("bin").join(name)
 }
 
 /// Whether the external native toolchain is available. Tests use this to skip
@@ -62,25 +62,25 @@ pub fn native_tools_available() -> bool {
             which(tool).is_some()
         }
     };
-    present(&llvm_tool("llvm-config"))
-        && present(&llvm_tool("llc"))
+    present(&toolchain_tool("llvm-config"))
+        && present(&toolchain_tool("llc"))
         && present(&PathBuf::from("clang"))
 }
 
 /// The optimizer is only needed for optimized builds; unoptimized builds stay
 /// usable without it. Optimized tests use this seam to skip cleanly when absent.
-pub fn llvm_optimizer_available() -> bool {
-    llvm_tool("opt").is_file()
+pub fn optimizer_available() -> bool {
+    toolchain_tool("opt").is_file()
 }
 
 /// Native toolchain check for tests that request `--release`.
 pub fn optimized_native_tools_available() -> bool {
-    native_tools_available() && llvm_optimizer_available()
+    native_tools_available() && optimizer_available()
 }
 
 /// Ask the toolchain for the host target triple.
 pub fn host_triple() -> Result<String, String> {
-    let output = Command::new(llvm_tool("llvm-config"))
+    let output = Command::new(toolchain_tool("llvm-config"))
         .arg("--host-target")
         .output()
         .map_err(|error| format!("could not run llvm-config: {error}"))?;
@@ -102,14 +102,14 @@ pub fn emit_native(
 ) -> Result<(), String> {
     if !native_tools_available() {
         return Err(format!(
-            "native toolchain not found (toolchain prefix {}); install the native toolchain or set LLVM_SYS_231_PREFIX",
-            llvm_prefix().display()
+            "native toolchain not found (toolchain prefix {}); install the native toolchain or set NAVASCRIPT_TOOLCHAIN_PREFIX",
+            toolchain_prefix().display()
         ));
     }
-    if optimized && !llvm_optimizer_available() {
+    if optimized && !optimizer_available() {
         return Err(format!(
             "the optimizer was not found at {}; install it or use --no-opt",
-            llvm_tool("opt").display()
+            toolchain_tool("opt").display()
         ));
     }
 
@@ -142,8 +142,8 @@ fn build_in(
 
     // The optimization pipeline runs only for optimized builds: the optimizer
     // applies the aggressive default pipeline, then the code generator lowers it.
-    let llc_input = if optimized {
-        let optimized_ir = optimize_llvm_ir(ir)?;
+    let backend_input = if optimized {
+        let optimized_ir = optimize_backend_ir(ir)?;
         let path = workdir.join("program.opt.ll");
         fs::write(&path, optimized_ir)
             .map_err(|error| format!("could not write optimized backend IR: {error}"))?;
@@ -177,11 +177,11 @@ fn build_in(
     let triple = host_triple()?;
     let opt = if optimized { "-O3" } else { "-O0" };
     run(
-        Command::new(llvm_tool("llc"))
+        Command::new(toolchain_tool("llc"))
             .args(["-filetype=obj", opt, "-mtriple", &triple])
             .arg("-o")
             .arg(&object_path)
-            .arg(&llc_input),
+            .arg(&backend_input),
         "code generator",
     )?;
     run(

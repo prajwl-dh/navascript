@@ -259,7 +259,7 @@ NavaScriptValue *navascript_box_ref(void *value) {
 }
 
 /* Tags 7/8: JSON.parse containers whose elements/fields are themselves
- * boxes. Distinct from tag 4 (opaque reference) so the serializer and
+ * boxes. Distinct from tag 4 (opaque object value) so the serializer and
  * console printer can walk their contents. */
 NavaScriptValue *navascript_box_parsed_array(void *value) {
     NavaScriptValue *boxed = navascript_box_alloc();
@@ -377,7 +377,7 @@ double navascript_tag_of(NavaScriptValue *value) {
 }
 
 /* Truthiness for tagged values: zero, the empty string and null
- * are falsy; every reference is truthy. */
+ * are falsy; every object value is truthy. */
 int navascript_truthy(NavaScriptValue *value) {
     if (value == NULL) {
         return 0;

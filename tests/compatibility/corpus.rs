@@ -135,7 +135,7 @@ fn non_match_cases_declare_their_reason() {
         );
         if expect == "differ" {
             assert!(
-                metadata.contains("\"reference_output\"")
+                metadata.contains("\"expected_output\"")
                     || metadata.contains("\"navascript_fails\""),
                 "{id}: differ cases must pin the expected outcome"
             );

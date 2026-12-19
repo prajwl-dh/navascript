@@ -9,8 +9,8 @@ use super::CodegenError;
 use super::module::{ModuleGlobals, function_symbol};
 use super::runtime::{encode_closure_flags, encode_field_names, encode_pointer_flags};
 use super::types::{
-    bool_to_i32, closure_fields, index_arg, is_gc_pointer, llvm_type, llvm_value, require_type,
-    slot_suffix, type_descriptor, value_type,
+    backend_type, backend_value, bool_to_i32, closure_fields, index_arg, is_gc_pointer,
+    require_type, slot_suffix, type_descriptor, value_type,
 };
 
 pub(super) fn emit_instruction(
@@ -21,16 +21,20 @@ pub(super) fn emit_instruction(
 ) -> Result<(), CodegenError> {
     match instruction {
         Instruction::Alloc { slot, ty } => {
-            let llvm = llvm_type(ty).map_err(|message| CodegenError { message })?;
-            let _ = writeln!(out, "  %s{slot} = alloca {llvm}");
+            let backend = backend_type(ty).map_err(|message| CodegenError { message })?;
+            let _ = writeln!(out, "  %s{slot} = alloca {backend}");
         }
         Instruction::Store { slot, ty, value } => {
-            let llvm = llvm_type(ty).map_err(|message| CodegenError { message })?;
-            let _ = writeln!(out, "  store {llvm} {}, ptr %s{slot}", llvm_value(value));
+            let backend = backend_type(ty).map_err(|message| CodegenError { message })?;
+            let _ = writeln!(
+                out,
+                "  store {backend} {}, ptr %s{slot}",
+                backend_value(value)
+            );
         }
         Instruction::Load { result, slot, ty } => {
-            let llvm = llvm_type(ty).map_err(|message| CodegenError { message })?;
-            let _ = writeln!(out, "  %v{result} = load {llvm}, ptr %s{slot}");
+            let backend = backend_type(ty).map_err(|message| CodegenError { message })?;
+            let _ = writeln!(out, "  %v{result} = load {backend}, ptr %s{slot}");
         }
         Instruction::Binary {
             result,
@@ -40,8 +44,8 @@ pub(super) fn emit_instruction(
         } => {
             let lhs_ty = value_type(lhs, types);
             let rhs_ty = value_type(rhs, types);
-            let lhs = llvm_value(lhs);
-            let rhs = llvm_value(rhs);
+            let lhs = backend_value(lhs);
+            let rhs = backend_value(rhs);
             let line = match op {
                 BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Mod => {
                     require_type(&lhs_ty, IrType::Number, "arithmetic")?;
@@ -58,7 +62,7 @@ pub(super) fn emit_instruction(
                 BinaryOp::Pow => {
                     require_type(&lhs_ty, IrType::Number, "exponentiation")?;
                     require_type(&rhs_ty, IrType::Number, "exponentiation")?;
-                    format!("call double @llvm.pow.f64(double {lhs}, double {rhs})")
+                    format!("call double @navascript_math_pow(double {lhs}, double {rhs})")
                 }
                 BinaryOp::Eq | BinaryOp::Ne => {
                     if lhs_ty == IrType::Boolean {
@@ -116,7 +120,7 @@ pub(super) fn emit_instruction(
             op,
             operand,
         } => {
-            let operand = llvm_value(operand);
+            let operand = backend_value(operand);
             let line = match op {
                 UnaryOp::Neg => format!("fneg double {operand}"),
                 UnaryOp::NegBigInt => format!("sub i64 0, {operand}"),
@@ -130,8 +134,8 @@ pub(super) fn emit_instruction(
             lhs,
             rhs,
         } => {
-            let lhs = llvm_value(lhs);
-            let rhs = llvm_value(rhs);
+            let lhs = backend_value(lhs);
+            let rhs = backend_value(rhs);
             let line = match op {
                 BinaryOp::Add => format!("add i64 {lhs}, {rhs}"),
                 BinaryOp::Sub => format!("sub i64 {lhs}, {rhs}"),
@@ -158,7 +162,7 @@ pub(super) fn emit_instruction(
             let _ = writeln!(
                 out,
                 "  %v{result} = icmp eq ptr {}, null",
-                llvm_value(value)
+                backend_value(value)
             );
         }
         Instruction::ToBool { result, value } => {
@@ -171,34 +175,34 @@ pub(super) fn emit_instruction(
                 let _ = writeln!(
                     out,
                     "  %{raw} = call i32 @navascript_truthy(ptr {})",
-                    llvm_value(value)
+                    backend_value(value)
                 );
                 let _ = writeln!(out, "  %v{result} = icmp ne i32 %{raw}, 0");
                 return Ok(());
             }
             let line = match value {
-                Value::Bool(_) => format!("copy i1 {}", llvm_value(value)),
+                Value::Bool(_) => format!("copy i1 {}", backend_value(value)),
                 Value::Number(_) => {
-                    format!("fcmp one double {}, 0.0", llvm_value(value))
+                    format!("fcmp one double {}, 0.0", backend_value(value))
                 }
-                Value::BigInt(_) => format!("icmp ne i64 {}, 0", llvm_value(value)),
+                Value::BigInt(_) => format!("icmp ne i64 {}, 0", backend_value(value)),
                 _ => match ty {
-                    IrType::Boolean => format!("copy i1 {}", llvm_value(value)),
+                    IrType::Boolean => format!("copy i1 {}", backend_value(value)),
                     IrType::Number => {
-                        format!("fcmp one double {}, 0.0", llvm_value(value))
+                        format!("fcmp one double {}, 0.0", backend_value(value))
                     }
-                    IrType::BigInt => format!("icmp ne i64 {}, 0", llvm_value(value)),
+                    IrType::BigInt => format!("icmp ne i64 {}, 0", backend_value(value)),
                     IrType::String => {
                         let raw = format!("strtruthy{result}");
                         let _ = writeln!(
                             out,
                             "  %{raw} = call i32 @navascript_string_truthy(ptr {})",
-                            llvm_value(value)
+                            backend_value(value)
                         );
                         format!("icmp ne i32 %{raw}, 0")
                     }
                     IrType::Array(_) | IrType::Object(_) | IrType::Function { .. } => {
-                        format!("icmp ne ptr {}, null", llvm_value(value))
+                        format!("icmp ne ptr {}, null", backend_value(value))
                     }
                     // `undefined` is falsy, like `null`.
                     IrType::Undefined => "copy i1 false".to_owned(),
@@ -242,7 +246,7 @@ pub(super) fn emit_instruction(
                     let _ = writeln!(
                         out,
                         "  %v{result} = call ptr @navascript_json_stringify(ptr {}, ptr {symbol})",
-                        llvm_value(arg)
+                        backend_value(arg)
                     );
                     return Ok(());
                 }
@@ -277,7 +281,7 @@ pub(super) fn emit_instruction(
                         let _ = writeln!(
                             out,
                             "  call void @{value_fn}(ptr {}, ptr {symbol})",
-                            llvm_value(arg)
+                            backend_value(arg)
                         );
                         return Ok(());
                     }
@@ -303,11 +307,12 @@ pub(super) fn emit_instruction(
                 .map(|(arg, ty)| {
                     if widen_bool && *ty == IrType::Boolean {
                         let temp = format!("boolarg{}", out.len());
-                        let _ = writeln!(out, "  %{temp} = zext i1 {} to i32", llvm_value(arg));
+                        let _ = writeln!(out, "  %{temp} = zext i1 {} to i32", backend_value(arg));
                         return Ok(format!("i32 %{temp}"));
                     }
-                    let llvm_ty = llvm_type(ty).map_err(|message| CodegenError { message })?;
-                    Ok(format!("{llvm_ty} {}", llvm_value(arg)))
+                    let backend_ty =
+                        backend_type(ty).map_err(|message| CodegenError { message })?;
+                    Ok(format!("{backend_ty} {}", backend_value(arg)))
                 })
                 .collect::<Result<Vec<_>, CodegenError>>()?
                 .join(", ");
@@ -356,11 +361,11 @@ pub(super) fn emit_instruction(
                     "isNaN" => "navascript_is_nan".to_owned(),
                     "isFinite" => "navascript_is_finite".to_owned(),
                     "json_parse" => "navascript_json_parse".to_owned(),
-                    "Math.abs" => "llvm.fabs.f64".to_owned(),
-                    "Math.floor" => "llvm.floor.f64".to_owned(),
-                    "Math.ceil" => "llvm.ceil.f64".to_owned(),
-                    "Math.sqrt" => "llvm.sqrt.f64".to_owned(),
-                    "Math.pow" => "llvm.pow.f64".to_owned(),
+                    "Math.abs" => "navascript_math_abs".to_owned(),
+                    "Math.floor" => "navascript_math_floor".to_owned(),
+                    "Math.ceil" => "navascript_math_ceil".to_owned(),
+                    "Math.sqrt" => "navascript_math_sqrt".to_owned(),
+                    "Math.pow" => "navascript_math_pow".to_owned(),
                     "Math.round" => "navascript_math_round".to_owned(),
                     "math_max" => "navascript_math_max".to_owned(),
                     "math_min" => "navascript_math_min".to_owned(),
@@ -375,7 +380,7 @@ pub(super) fn emit_instruction(
                 };
                 (
                     symbol,
-                    llvm_type(result_ty).map_err(|message| CodegenError { message })?,
+                    backend_type(result_ty).map_err(|message| CodegenError { message })?,
                 )
             };
             // `as_bool` and `dynamic_equals` follow the C i32 ABI but the
@@ -429,35 +434,38 @@ pub(super) fn emit_instruction(
                     });
                 }
             };
-            let ret_llvm = llvm_type(ret).map_err(|message| CodegenError { message })?;
+            let ret_backend = backend_type(ret).map_err(|message| CodegenError { message })?;
             let param_tys = params
                 .iter()
-                .map(|ty| llvm_type(ty).map_err(|message| CodegenError { message }))
+                .map(|ty| backend_type(ty).map_err(|message| CodegenError { message }))
                 .collect::<Result<Vec<_>, _>>()?;
             let mut signature = vec!["ptr".to_owned()];
             signature.extend(param_tys);
-            let fn_ptr_ty = format!("{ret_llvm} ({})*", signature.join(", "));
+            let fn_ptr_ty = format!("{ret_backend} ({})*", signature.join(", "));
             let code_ptr = format!("code{}", out.len());
             let _ = writeln!(
                 out,
                 "  %{code_ptr} = call ptr @navascript_object_get_ptr(ptr {}, i64 0)",
-                llvm_value(callee)
+                backend_value(callee)
             );
             let fn_ptr = format!("fp{code_ptr}");
             let _ = writeln!(out, "  %{fn_ptr} = bitcast ptr %{code_ptr} to {fn_ptr_ty}");
-            let mut llvm_args = vec![format!("ptr {}", llvm_value(callee))];
+            let mut backend_args = vec![format!("ptr {}", backend_value(callee))];
             for arg in args {
                 let ty = value_type(arg, types);
-                let llvm = llvm_type(&ty).map_err(|message| CodegenError { message })?;
-                llvm_args.push(format!("{} {}", llvm, llvm_value(arg)));
+                let backend = backend_type(&ty).map_err(|message| CodegenError { message })?;
+                backend_args.push(format!("{} {}", backend, backend_value(arg)));
             }
-            let call_args = llvm_args.join(", ");
+            let call_args = backend_args.join(", ");
             match result {
                 Some(result) => {
-                    let _ = writeln!(out, "  %v{result} = call {ret_llvm} %{fn_ptr}({call_args})");
+                    let _ = writeln!(
+                        out,
+                        "  %v{result} = call {ret_backend} %{fn_ptr}({call_args})"
+                    );
                 }
                 None => {
-                    let _ = writeln!(out, "  call {ret_llvm} %{fn_ptr}({call_args})");
+                    let _ = writeln!(out, "  call {ret_backend} %{fn_ptr}({call_args})");
                 }
             }
         }
@@ -469,15 +477,15 @@ pub(super) fn emit_instruction(
             let _ = writeln!(
                 out,
                 "  %v{result} = call ptr @navascript_string_concat(ptr {}, ptr {})",
-                llvm_value(left),
-                llvm_value(right)
+                backend_value(left),
+                backend_value(right)
             );
         }
         Instruction::NumberToString { result, value } => {
             let _ = writeln!(
                 out,
                 "  %v{result} = call ptr @navascript_number_to_string(double {})",
-                llvm_value(value)
+                backend_value(value)
             );
         }
         Instruction::StringEquals {
@@ -488,8 +496,8 @@ pub(super) fn emit_instruction(
             let _ = writeln!(
                 out,
                 "  %raw{result} = call i32 @navascript_string_equals(ptr {}, ptr {})",
-                llvm_value(left),
-                llvm_value(right)
+                backend_value(left),
+                backend_value(right)
             );
             let _ = writeln!(out, "  %v{result} = icmp ne i32 %raw{result}, 0");
         }
@@ -497,7 +505,7 @@ pub(super) fn emit_instruction(
             let _ = writeln!(
                 out,
                 "  %len{result} = call i64 @navascript_string_length(ptr {})",
-                llvm_value(value)
+                backend_value(value)
             );
             let _ = writeln!(out, "  %v{result} = sitofp i64 %len{result} to double");
         }
@@ -510,7 +518,7 @@ pub(super) fn emit_instruction(
             let _ = writeln!(
                 out,
                 "  %v{result} = call ptr @navascript_string_char_at(ptr {}, i64 {index})",
-                llvm_value(value)
+                backend_value(value)
             );
         }
         Instruction::ArrayNew {
@@ -531,10 +539,10 @@ pub(super) fn emit_instruction(
             element_ty,
         } => {
             let suffix = slot_suffix(element_ty);
-            let llvm_ret = if *element_ty == IrType::Boolean {
+            let backend_ret = if *element_ty == IrType::Boolean {
                 "i32".to_owned()
             } else {
-                llvm_type(element_ty).map_err(|message| CodegenError { message })?
+                backend_type(element_ty).map_err(|message| CodegenError { message })?
             };
             let index = index_arg(index, types, out)?;
             let _ = writeln!(
@@ -546,9 +554,9 @@ pub(super) fn emit_instruction(
                     "v"
                 },
                 result,
-                llvm_ret,
+                backend_ret,
                 suffix,
-                llvm_value(array)
+                backend_value(array)
             );
             if *element_ty == IrType::Boolean {
                 let _ = writeln!(out, "  %v{result} = trunc i32 %raw{result} to i1");
@@ -562,11 +570,11 @@ pub(super) fn emit_instruction(
         } => {
             let suffix = slot_suffix(element_ty);
             let (arg_ty, arg) = if *element_ty == IrType::Boolean {
-                ("i32".to_owned(), bool_to_i32(&llvm_value(value), out))
+                ("i32".to_owned(), bool_to_i32(&backend_value(value), out))
             } else {
                 (
-                    llvm_type(element_ty).map_err(|message| CodegenError { message })?,
-                    llvm_value(value),
+                    backend_type(element_ty).map_err(|message| CodegenError { message })?,
+                    backend_value(value),
                 )
             };
             let index = index_arg(index, types, out)?;
@@ -574,7 +582,7 @@ pub(super) fn emit_instruction(
                 out,
                 "  call void @navascript_array_set_{}(ptr {}, i64 {index}, {} {arg})",
                 suffix,
-                llvm_value(array),
+                backend_value(array),
                 arg_ty
             );
         }
@@ -582,7 +590,7 @@ pub(super) fn emit_instruction(
             let _ = writeln!(
                 out,
                 "  %len{result} = call i64 @navascript_array_length(ptr {})",
-                llvm_value(array)
+                backend_value(array)
             );
             let _ = writeln!(out, "  %v{result} = sitofp i64 %len{result} to double");
         }
@@ -610,10 +618,10 @@ pub(super) fn emit_instruction(
             field_ty,
         } => {
             let suffix = slot_suffix(field_ty);
-            let llvm_ret = if *field_ty == IrType::Boolean {
+            let backend_ret = if *field_ty == IrType::Boolean {
                 "i32".to_owned()
             } else {
-                llvm_type(field_ty).map_err(|message| CodegenError { message })?
+                backend_type(field_ty).map_err(|message| CodegenError { message })?
             };
             let _ = writeln!(
                 out,
@@ -624,9 +632,9 @@ pub(super) fn emit_instruction(
                     "v"
                 },
                 result,
-                llvm_ret,
+                backend_ret,
                 suffix,
-                llvm_value(object),
+                backend_value(object),
                 field_index
             );
             if *field_ty == IrType::Boolean {
@@ -641,18 +649,18 @@ pub(super) fn emit_instruction(
         } => {
             let suffix = slot_suffix(field_ty);
             let (arg_ty, arg) = if *field_ty == IrType::Boolean {
-                ("i32".to_owned(), bool_to_i32(&llvm_value(value), out))
+                ("i32".to_owned(), bool_to_i32(&backend_value(value), out))
             } else {
                 (
-                    llvm_type(field_ty).map_err(|message| CodegenError { message })?,
-                    llvm_value(value),
+                    backend_type(field_ty).map_err(|message| CodegenError { message })?,
+                    backend_value(value),
                 )
             };
             let _ = writeln!(
                 out,
                 "  call void @navascript_object_set_{}(ptr {}, i64 {}, {} {})",
                 suffix,
-                llvm_value(object),
+                backend_value(object),
                 field_index,
                 arg_ty,
                 arg
@@ -683,16 +691,16 @@ pub(super) fn emit_instruction(
             let _ = writeln!(
                 out,
                 "  call void @navascript_object_set_ptr(ptr %v{result}, i64 0, ptr {})",
-                llvm_value(code)
+                backend_value(code)
             );
             for (index, (_, field_ty, value)) in captures.iter().enumerate() {
                 let suffix = slot_suffix(field_ty);
                 let (arg_ty, arg) = if *field_ty == IrType::Boolean {
-                    ("i32".to_owned(), bool_to_i32(&llvm_value(value), out))
+                    ("i32".to_owned(), bool_to_i32(&backend_value(value), out))
                 } else {
                     (
-                        llvm_type(field_ty).map_err(|message| CodegenError { message })?,
-                        llvm_value(value),
+                        backend_type(field_ty).map_err(|message| CodegenError { message })?,
+                        backend_value(value),
                     )
                 };
                 let _ = writeln!(

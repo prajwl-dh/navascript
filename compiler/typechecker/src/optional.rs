@@ -143,7 +143,7 @@ impl Checker<'_> {
                 Type::String | Type::Array(_) | Type::Object(_) | Type::Unknown | Type::Error
             )
         {
-            self.error("optional chaining requires a reference-typed result", span);
+            self.error("optional chaining requires an object-typed result", span);
         }
     }
 

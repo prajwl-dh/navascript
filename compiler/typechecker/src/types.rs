@@ -307,8 +307,8 @@ pub fn union_layout_error(ty: &Type, aliases: &AliasTable) -> Option<String> {
             categories.insert(member.runtime_category());
         }
     }
-    if has_null && !categories.is_empty() && !categories.contains("reference") {
-        return Some("nullable unions require a reference type".to_owned());
+    if has_null && !categories.is_empty() && !categories.contains("object") {
+        return Some("nullable unions require an object type".to_owned());
     }
     None
 }
@@ -337,7 +337,7 @@ pub fn substitute(ty: &Type, subst: &Subst) -> Type {
 }
 
 /// Whether a union needs the tagged `any` representation (mixed primitive
-/// categories, not a nullable reference union).
+/// categories, not a nullable object union).
 pub fn is_tagged_union(ty: &Type, aliases: &AliasTable) -> bool {
     let Type::Union(members) = resolve_named_type(ty, aliases) else {
         return false;

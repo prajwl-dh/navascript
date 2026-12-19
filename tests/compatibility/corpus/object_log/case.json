@@ -4,6 +4,6 @@
   "category": "known-difference",
   "expect": "differ",
   "reason": "The expected output pretty-prints objects and arrays with padded spacing ({ a: 1 }, [ 1, 2 ]); NavaScript prints the same structured values compactly ({a: 1}, [1, 2]).",
-  "reference_output": "{ a: 1 }\n[ 1, 2 ]",
+  "expected_output": "{ a: 1 }\n[ 1, 2 ]",
   "navascript_fails": false
 }

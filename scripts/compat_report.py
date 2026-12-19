@@ -70,8 +70,8 @@ def render_report(cases: Iterable[Any], results: dict[str, str]) -> str:
                     f"- Reason: {case.reason}",
                 ]
             )
-            if case.reference_output is not None:
-                lines.append(f"- Measured expected output: `{case.reference_output}`")
+            if case.expected_output is not None:
+                lines.append(f"- Measured expected output: `{case.expected_output}`")
             lines.append("")
     else:
         lines.extend(["None.", ""])

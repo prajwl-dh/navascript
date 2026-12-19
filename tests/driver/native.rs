@@ -438,7 +438,7 @@ fn release_mode_prints_the_same_result() {
 }
 
 #[test]
-fn emit_ir_prints_llvm_ir_without_linking() {
+fn emit_ir_prints_backend_ir_without_linking() {
     if !navascript_driver::build::native_tools_available() {
         return;
     }

@@ -406,7 +406,7 @@ pub(super) fn ir_type_from_symbol(ty: &Type, subst: &HashMap<String, IrType>) ->
     }
 }
 
-/// Mixed primitive/reference unions are represented by a runtime-tagged value.
+/// Mixed primitive/object unions are represented by a runtime-tagged value.
 fn union_needs_tag(members: &[navascript_symbol::Type]) -> bool {
     let mut categories = std::collections::BTreeSet::new();
     for member in members {
@@ -429,7 +429,7 @@ fn annotation_union_needs_tag(members: &[TypeExpr]) -> bool {
             IrType::Boolean => "boolean",
             IrType::Dynamic => "tagged",
             IrType::String | IrType::Array(_) | IrType::Object(_) | IrType::Function { .. } => {
-                "reference"
+                "object"
             }
             _ => "other",
         };

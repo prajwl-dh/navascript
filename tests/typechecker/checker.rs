@@ -298,7 +298,7 @@ fn rejects_optional_access_with_a_scalar_result() {
     assert!(
         messages(&output)
             .iter()
-            .any(|message| message.contains("optional chaining requires a reference-typed result"))
+            .any(|message| message.contains("optional chaining requires an object-typed result"))
     );
 }
 
@@ -508,7 +508,7 @@ fn mixed_unions_require_tagged_values() {
     assert!(
         messages(&output)
             .iter()
-            .any(|message| message.contains("nullable unions require a reference type"))
+            .any(|message| message.contains("nullable unions require an object type"))
     );
 }
 

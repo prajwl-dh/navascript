@@ -28,7 +28,7 @@ pub enum IrType {
     /// The `undefined` value: the null pointer carrying this static type so
     /// `console.log` distinguishes it from `null`.
     Undefined,
-    /// A runtime-tagged value that can hold any primitive or reference.
+    /// A runtime-tagged value that can hold any primitive or object value.
     Dynamic,
     /// A type whose layout is not fixed until runtime.
     Opaque,

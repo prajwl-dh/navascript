@@ -17,7 +17,7 @@ pub struct TypeAnnotation {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TypeExpr {
     Named(String),
-    /// A generic type reference such as `Box<number>`.
+    /// A generic named type such as `Box<number>`.
     Generic {
         name: String,
         args: Vec<TypeExpr>,

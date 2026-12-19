@@ -3,5 +3,5 @@
   "title": "Virtual method dispatch",
   "category": "runtime",
   "expect": "skip",
-  "reason": "Class methods are mangled direct calls, so a base-typed reference calls the base implementation rather than the derived override."
+  "reason": "Class methods are mangled direct calls, so a base-typed value calls the base implementation rather than the derived override."
 }

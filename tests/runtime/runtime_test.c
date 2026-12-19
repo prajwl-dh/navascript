@@ -238,7 +238,7 @@ int navascript_runtime_test_main(void) {
     assert(strcmp((const char *)navascript_object_get_ptr(holder, 1), "nested value") == 0);
     assert(strcmp(navascript_as_string(box), "nested value") == 0);
     /* Tagged truthiness follows the payload: zero, empty and null are
-     * falsy; every reference is truthy. Boxes are asserted immediately
+     * falsy; every object value is truthy. Boxes are asserted immediately
      * after creation so no allocation can collect them first. */
     assert(navascript_truthy(navascript_box_number(0.0)) == 0);
     assert(navascript_truthy(navascript_box_number(1.0)) == 1);

@@ -8,11 +8,12 @@ use navascript_ir::{Instruction, IrFunction, IrModule, IrType, Terminator, Value
 use super::CodegenError;
 use super::instructions::emit_instruction;
 use super::runtime::{
-    RUNTIME_DECLS, encode_closure_flags, encode_field_names, encode_pointer_flags,
-    escape_llvm_string, llvm_string_bytes,
+    RUNTIME_DECLS, backend_string_bytes, encode_closure_flags, encode_field_names,
+    encode_pointer_flags, escape_backend_string,
 };
 use super::types::{
-    closure_fields, is_gc_pointer, llvm_type, llvm_value, type_descriptor, value_type, value_types,
+    backend_type, backend_value, closure_fields, is_gc_pointer, type_descriptor, value_type,
+    value_types,
 };
 
 /// Backend symbol for an IR function. A user-defined `main` gets a distinct
@@ -48,7 +49,7 @@ pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<Stri
     let _ = writeln!(out);
 
     for global in &module.globals {
-        let text = escape_llvm_string(&global.value);
+        let text = escape_backend_string(&global.value);
         let length = global.value.len() + 1;
         let _ = writeln!(
             out,
@@ -112,8 +113,8 @@ pub(super) fn emit_module(module: &IrModule, target_triple: &str) -> Result<Stri
         })
         .collect();
     for ((names_key, flags_key), layout) in &objects {
-        let names_len = llvm_string_bytes(names_key);
-        let flags_len = llvm_string_bytes(flags_key);
+        let names_len = backend_string_bytes(names_key);
+        let flags_len = backend_string_bytes(flags_key);
         let _ = writeln!(
             out,
             "{} = private unnamed_addr constant [{names_len} x i8] c\"{names_key}\"",
@@ -174,13 +175,13 @@ pub(super) fn emit_function(
     globals: &ModuleGlobals,
     out: &mut String,
 ) -> Result<(), CodegenError> {
-    let ret_ty = llvm_type(&function.return_ty).map_err(|message| CodegenError { message })?;
+    let ret_ty = backend_type(&function.return_ty).map_err(|message| CodegenError { message })?;
     let params = function
         .params
         .iter()
         .enumerate()
         .map(|(index, param)| {
-            llvm_type(&param.ty)
+            backend_type(&param.ty)
                 .map(|ty| format!("{ty} %p{index}"))
                 .map_err(|message| CodegenError { message })
         })
@@ -247,8 +248,8 @@ pub(super) fn emit_function(
             let _ = writeln!(out, "  unreachable");
             let _ = writeln!(out, "bb{entry}.cont:");
             for (slot, ty) in &allocs {
-                let llvm = llvm_type(ty).map_err(|message| CodegenError { message })?;
-                let _ = writeln!(out, "  %s{slot} = alloca {llvm}");
+                let backend = backend_type(ty).map_err(|message| CodegenError { message })?;
+                let _ = writeln!(out, "  %s{slot} = alloca {backend}");
             }
             for (slot, ty) in &allocs {
                 if is_gc_pointer(ty) {
@@ -310,7 +311,7 @@ pub(super) fn emit_function(
                 if !root_cells.is_empty() {
                     let _ = writeln!(out, "  call void @navascript_gc_pop_frame()");
                 }
-                let _ = writeln!(out, "  ret {} {}", ret_ty, llvm_value(value));
+                let _ = writeln!(out, "  ret {} {}", ret_ty, backend_value(value));
             }
             Some(Terminator::Br(target)) => {
                 let _ = writeln!(out, "  br label %bb{target}");
@@ -323,7 +324,7 @@ pub(super) fn emit_function(
                 let _ = writeln!(
                     out,
                     "  br i1 {}, label %bb{}, label %bb{}",
-                    llvm_value(cond),
+                    backend_value(cond),
                     then_block,
                     else_block
                 );

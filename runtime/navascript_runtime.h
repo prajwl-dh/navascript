@@ -45,6 +45,11 @@ double navascript_math_max(double left, double right);
 double navascript_math_random(void);
 double navascript_math_min(double left, double right);
 double navascript_math_round(double value);
+double navascript_math_abs(double value);
+double navascript_math_floor(double value);
+double navascript_math_ceil(double value);
+double navascript_math_sqrt(double value);
+double navascript_math_pow(double base, double exponent);
 
 /* ------------------------------ bigints ---------------------------------- */
 int64_t navascript_bigint_div(int64_t lhs, int64_t rhs);
@@ -117,7 +122,7 @@ void *navascript_object_get_ptr(NavaScriptObject *object, int64_t index);
 
 /* ----------------------- tagged dynamic values -------------------------- */
 typedef struct {
-    int64_t tag; /* 0 number, 1 bigint, 2 boolean, 3 string, 4 reference, 5 null, 6 undefined */
+    int64_t tag; /* 0 number, 1 bigint, 2 boolean, 3 string, 4 object, 5 null, 6 undefined */
     union {
         double number;
         int64_t bigint;

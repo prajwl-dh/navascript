@@ -1219,7 +1219,7 @@ impl FunctionBuilder {
             {
                 // Codes travel as a number array (variadic floating-point
                 // passing from textual backend IR proved unreliable); mode 0
-                // = UTF-16 code units, 1 = code points.
+                // = char-code units, 1 = code points.
                 let codes = self.fresh_value();
                 self.emit(Instruction::ArrayNew {
                     result: codes,

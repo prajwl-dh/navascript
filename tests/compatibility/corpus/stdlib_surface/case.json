@@ -1,5 +1,5 @@
 {
-  "id": "lib_dt",
+  "id": "stdlib_surface",
   "title": "Full standard library surface",
   "category": "stdlib",
   "expect": "skip",

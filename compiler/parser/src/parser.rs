@@ -179,8 +179,8 @@ pub(super) fn decode_string(lexeme: &str) -> String {
     }
     // Strip the surrounding quotes only when both are present: an
     // unterminated string may end in a multi-byte character, and slicing
-    // `len - 1` there would split it. The leading quote is ASCII, so byte
-    // offset 1 is always a char boundary.
+    // `len - 1` there would split it. The leading quote is one byte, so
+    // byte offset 1 is always a char boundary.
     let quote = lexeme.chars().next().expect("non-empty lexeme");
     let inner = if lexeme.ends_with(quote) && lexeme.len() > quote.len_utf8() {
         &lexeme[quote.len_utf8()..lexeme.len() - quote.len_utf8()]

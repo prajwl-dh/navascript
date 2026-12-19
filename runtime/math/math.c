@@ -31,3 +31,23 @@ double navascript_math_round(double value) {
 double navascript_math_random(void) {
     return (double)arc4random() / 4294967296.0;
 }
+
+double navascript_math_abs(double value) {
+    return fabs(value);
+}
+
+double navascript_math_floor(double value) {
+    return floor(value);
+}
+
+double navascript_math_ceil(double value) {
+    return ceil(value);
+}
+
+double navascript_math_sqrt(double value) {
+    return sqrt(value);
+}
+
+double navascript_math_pow(double base, double exponent) {
+    return pow(base, exponent);
+}

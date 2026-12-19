@@ -204,7 +204,7 @@ fn dispatch(command: Command) -> i32 {
                     return 1;
                 }
             };
-            let llvm_ir = match navascript_codegen::generate(&optimized.module, &triple) {
+            let backend_ir = match navascript_codegen::generate(&optimized.module, &triple) {
                 Ok(ir) => ir,
                 Err(error) => {
                     eprintln!("navascript: code generation failed: {error}");
@@ -213,7 +213,7 @@ fn dispatch(command: Command) -> i32 {
             };
             if emit_ir {
                 if release && !no_opt {
-                    match super::build::optimize_llvm_ir(&llvm_ir) {
+                    match super::build::optimize_backend_ir(&backend_ir) {
                         Ok(optimized_ir) => print!("{optimized_ir}"),
                         Err(error) => {
                             eprintln!("navascript: backend optimization failed: {error}");
@@ -221,7 +221,7 @@ fn dispatch(command: Command) -> i32 {
                         }
                     }
                 } else {
-                    print!("{llvm_ir}");
+                    print!("{backend_ir}");
                 }
                 return 0;
             }
@@ -242,7 +242,7 @@ fn dispatch(command: Command) -> i32 {
                 return 1;
             }
             if let Err(error) = super::build::emit_native(
-                &llvm_ir,
+                &backend_ir,
                 navascript_codegen::RUNTIME_FILES,
                 &output,
                 release && !no_opt,

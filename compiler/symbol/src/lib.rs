@@ -43,7 +43,7 @@ pub enum Type {
     /// A generic type parameter, bound at a call site.
     TypeParam(String),
     /// No information yet (inference fallback).
-    /// A runtime-tagged value that can hold any primitive or reference.
+    /// A runtime-tagged value that can hold any primitive or object value.
     Any,
     Unknown,
     /// A type that already produced a diagnostic.
@@ -109,7 +109,7 @@ impl Type {
             Type::BigInt => "bigint",
             Type::Boolean => "boolean",
             Type::String | Type::Array(_) | Type::Object(_) | Type::ClassInstance { .. } => {
-                "reference"
+                "object"
             }
             Type::Any
             | Type::Union(_)

@@ -174,7 +174,7 @@ fn self_hosted_lexer_matches_rust_on_cases_and_repository_sources() {
             "self-hosted lexer failed on {name}: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-        let actual = String::from_utf8(output.stdout).expect("lexer output is UTF-8");
+        let actual = String::from_utf8(output.stdout).expect("lexer output is valid text");
         if actual != expected {
             let mut detail = String::new();
             let expected_lines: Vec<&str> = expected.lines().collect();

@@ -364,7 +364,7 @@ fn verify_function(function: &IrFunction, module: &IrModule, errors: &mut Vec<Ve
                         errors.push(error(
                             function,
                             Some(block.id),
-                            format!("IsNull requires a reference, found '{}'", ty.display()),
+                            format!("IsNull requires an object, found '{}'", ty.display()),
                         ));
                     }
                     available_values.insert(*result);

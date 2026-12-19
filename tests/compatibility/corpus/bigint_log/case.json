@@ -4,7 +4,7 @@
   "category": "known-difference",
   "expect": "differ",
   "reason": "The expected output prints the n suffix (1n); NavaScript-backed bigints are 64-bit integers and print as bare numbers.",
-  "reference_output": "1n",
+  "expected_output": "1n",
   "navascript_output": "1",
   "navascript_fails": false
 }

@@ -11,7 +11,7 @@ pub(super) fn is_ident_continue(ch: char) -> bool {
     ch.is_alphanumeric() || ch == '_' || ch == '$'
 }
 
-/// Tokenize UTF-8 source text. Spans are half-open byte offsets.
+/// Tokenize source text. Spans are half-open byte offsets.
 pub fn tokenize(source: &str) -> Lexed {
     Scanner::new(source).run()
 }

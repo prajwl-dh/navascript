@@ -1,5 +1,5 @@
 // String methods (byte-oriented semantics, like the rest of the string
-// runtime): case mapping is ASCII-only, indexes count bytes.
+// runtime): case mapping affects only a-z/A-Z letters, indexes count bytes.
 let s = "  Hello, World  ";
 console.log(s.trim());
 console.log(s.trimStart().length);

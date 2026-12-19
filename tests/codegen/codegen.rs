@@ -5,7 +5,7 @@ use navascript_ir::lower;
 use navascript_parser::parse;
 use navascript_typechecker::check;
 
-const TRIPLE: &str = "arm64-apple-darwin23.0.0";
+const TRIPLE: &str = "test-triple";
 
 fn generate_source(source: &str) -> String {
     let parsed = parse(source);
@@ -28,10 +28,7 @@ fn generate_source(source: &str) -> String {
 #[test]
 fn emits_target_triple_and_runtime_declaration() {
     let ir = generate_source("let x = 1;");
-    assert!(
-        ir.contains("target triple = \"arm64-apple-darwin23.0.0\""),
-        "{ir}"
-    );
+    assert!(ir.contains("target triple = \"test-triple\""), "{ir}");
     assert!(
         ir.contains("declare void @navascript_console_log_f64(double)"),
         "{ir}"
@@ -77,7 +74,7 @@ fn emits_a_main_stub_when_the_module_has_no_top_level_items() {
 }
 
 #[test]
-fn emits_string_literals_as_llvm_globals() {
+fn emits_string_literals_as_backend_globals() {
     let ir = generate_source("console.log(\"hello\");");
     assert!(ir.contains("c\"hello\\00\""), "{ir}");
     assert!(
@@ -87,13 +84,16 @@ fn emits_string_literals_as_llvm_globals() {
 }
 
 #[test]
-fn emits_llvm_pow_for_exponentiation() {
+fn emits_pow_for_exponentiation() {
     let ir = generate_source("let p = 2 ** 3;");
     assert!(
-        ir.contains("declare double @llvm.pow.f64(double, double)"),
+        ir.contains("declare double @navascript_math_pow(double, double)"),
         "{ir}"
     );
-    assert!(ir.contains("call double @llvm.pow.f64(double"), "{ir}");
+    assert!(
+        ir.contains("call double @navascript_math_pow(double"),
+        "{ir}"
+    );
 }
 
 #[test]

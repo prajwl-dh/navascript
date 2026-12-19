@@ -133,8 +133,10 @@ impl FunctionBuilder {
         let thunk = match lowerer.function_values.get(name).cloned() {
             Some(thunk) => thunk,
             None => {
-                let thunk = lowerer
-                    .fresh_closure_name(&format!("__navascript_fnvalue_{}_", llvm_safe_name(name)));
+                let thunk = lowerer.fresh_closure_name(&format!(
+                    "__navascript_fnvalue_{}_",
+                    backend_safe_name(name)
+                ));
                 lowerer
                     .module
                     .functions
@@ -326,7 +328,7 @@ fn thunk_function(name: &str, target: &str, fn_ty: &IrType) -> super::ir::IrFunc
     builder.finish()
 }
 
-fn llvm_safe_name(name: &str) -> String {
+fn backend_safe_name(name: &str) -> String {
     name.chars()
         .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
         .collect()

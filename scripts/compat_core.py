@@ -35,7 +35,7 @@ class Case:
     # Non-match cases pin the expected output and, where relevant, the exact
     # NavaScript output or failure mode. Without these a crash would count as
     # the declared divergence.
-    reference_output: str | None = None
+    expected_output: str | None = None
     navascript_output: str | None = None
     navascript_fails: bool | None = None
 
@@ -111,19 +111,19 @@ def load_cases(corpus: Path = CORPUS) -> list[Case]:
             if not (directory / name).is_file():
                 raise CorpusError(f"{case_id}: missing {name}")
 
-        reference_output = data.get("reference_output")
+        expected_output = data.get("expected_output")
         navascript_output = data.get("navascript_output")
         navascript_fails = data.get("navascript_fails")
         for name, value in (
-            ("reference_output", reference_output),
+            ("expected_output", expected_output),
             ("navascript_output", navascript_output),
         ):
             if value is not None and not isinstance(value, str):
                 raise CorpusError(f"{case_id}: {name} must be a string")
         if navascript_fails is not None and not isinstance(navascript_fails, bool):
             raise CorpusError(f"{case_id}: navascript_fails must be a boolean")
-        if expect == "differ" and reference_output is None:
-            raise CorpusError(f"{case_id}: a differ case must pin reference_output")
+        if expect == "differ" and expected_output is None:
+            raise CorpusError(f"{case_id}: a differ case must pin expected_output")
 
         cases.append(
             Case(
@@ -133,7 +133,7 @@ def load_cases(corpus: Path = CORPUS) -> list[Case]:
                 expect=expect,
                 reason=reason.strip(),
                 directory=directory,
-                reference_output=reference_output,
+                expected_output=expected_output,
                 navascript_output=navascript_output,
                 navascript_fails=navascript_fails,
             )
@@ -161,12 +161,12 @@ def run(command: list[str], cwd: Path | None = None, timeout: int = 120) -> Resu
     return Result(normalize(completed.stdout.decode("utf-8", errors="replace")), completed.returncode)
 
 
-def run_reference(case: Case, workdir: Path) -> Result:
+def run_expected(case: Case, workdir: Path) -> Result:
     """Compile with the external compiler, then execute the emitted code."""
 
-    js_dir = workdir / "reference"
+    js_dir = workdir / "expected"
     js_dir.mkdir(parents=True, exist_ok=True)
-    tsc = run(
+    external_compiler = run(
         [
             "tsc",
             "--target",
@@ -180,15 +180,15 @@ def run_reference(case: Case, workdir: Path) -> Result:
             *case.ts_files,
         ]
     )
-    if not tsc.ran:
-        return tsc
+    if not external_compiler.ran:
+        return external_compiler
     # The external compiler reports type errors through its exit status but
     # still emits code by default. The measured behaviour is the *runtime*
     # behaviour of that code; only a case with no emitted file is genuinely
     # blocked. The `type_error` case records this deliberate choice.
     emitted = js_dir / "program.js"
     if not emitted.is_file():
-        return tsc
+        return external_compiler
     return run(["node", emitted])
 
 
@@ -205,7 +205,7 @@ def run_navascript(case: Case, workdir: Path, binary: Path) -> Result:
     return run([output])
 
 
-def classify(case: Case, reference: Result, actual: Result) -> str:
+def classify(case: Case, expected: Result, actual: Result) -> str:
     """Turn two observations into a raw observation class.
 
     A missing tool is ``blocked`` (never a pass), a skipped case is ``skip``,
@@ -216,14 +216,14 @@ def classify(case: Case, reference: Result, actual: Result) -> str:
 
     if case.expect == "skip":
         return "skip"
-    if not reference.ran or not actual.ran:
+    if not expected.ran or not actual.ran:
         return "blocked"
-    if (reference.stdout, reference.code) == (actual.stdout, actual.code):
+    if (expected.stdout, expected.code) == (actual.stdout, actual.code):
         return "match"
     return "differ"
 
 
-def matches_details(case: Case, reference: Result, actual: Result) -> bool:
+def matches_details(case: Case, expected: Result, actual: Result) -> bool:
     """Check that a divergence is the one the manifest declares.
 
     Known-difference cases pin the expected output and, where the divergence is a
@@ -234,7 +234,7 @@ def matches_details(case: Case, reference: Result, actual: Result) -> bool:
 
     if case.expect != "differ":
         return True
-    if case.reference_output is not None and reference.stdout != normalize(case.reference_output):
+    if case.expected_output is not None and expected.stdout != normalize(case.expected_output):
         return False
     if case.navascript_output is not None and actual.stdout != normalize(case.navascript_output):
         return False
@@ -243,15 +243,15 @@ def matches_details(case: Case, reference: Result, actual: Result) -> bool:
     return True
 
 
-def evaluate(case: Case, reference: Result, actual: Result) -> str:
+def evaluate(case: Case, expected: Result, actual: Result) -> str:
     """Translate an observation class into the case outcome."""
 
-    observed = classify(case, reference, actual)
+    observed = classify(case, expected, actual)
     if observed in ("skip", "blocked"):
         return observed
     if observed != case.expect:
         return "fail"
-    return "pass" if matches_details(case, reference, actual) else "fail"
+    return "pass" if matches_details(case, expected, actual) else "fail"
 
 
 def build_report(corpus: Path, binary: Path) -> tuple[str, dict[str, str]]:
@@ -265,7 +265,7 @@ def build_report(corpus: Path, binary: Path) -> tuple[str, dict[str, str]]:
             if case.expect == "skip":
                 results[case.id] = "skip"
                 continue
-            reference = run_reference(case, workdir / case.id)
+            expected = run_expected(case, workdir / case.id)
             actual = run_navascript(case, workdir / case.id, binary)
-            results[case.id] = evaluate(case, reference, actual)
+            results[case.id] = evaluate(case, expected, actual)
     return render_report(cases, results), results

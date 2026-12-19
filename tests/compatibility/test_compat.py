@@ -23,7 +23,7 @@ def case(
     case_id: str = "sample",
     expect: str = "match",
     directory: Path | None = None,
-    reference_output: str | None = None,
+    expected_output: str | None = None,
     **details: object,
 ) -> compat.Case:
     return compat.Case(
@@ -33,7 +33,7 @@ def case(
         expect,
         "reason",
         directory or Path("."),
-        reference_output,
+        expected_output,
         details.get("navascript_output"),
         details.get("navascript_fails"),
     )
@@ -55,7 +55,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual([c.id for c in cases], sorted(c.id for c in cases))
         self.assertTrue(all(c.expect in compat.EXPECTATIONS for c in cases))
         self.assertTrue(all(c.reason for c in cases if c.expect != "match"))
-        self.assertTrue(all(c.reference_output for c in cases if c.expect == "differ"))
+        self.assertTrue(all(c.expected_output for c in cases if c.expect == "differ"))
         self.assertTrue(
             all((c.directory / "program.ts") in c.ts_files for c in cases),
             "every case must provide a program.ts",
@@ -115,12 +115,12 @@ class HarnessTests(unittest.TestCase):
         )
 
     def test_evaluate_verifies_the_declared_divergence(self) -> None:
-        divergent = case("d", "differ", reference_output="1")
+        divergent = case("d", "differ", expected_output="1")
         self.assertEqual(compat.evaluate(divergent, result("1"), result("2")), "pass")
         self.assertEqual(compat.evaluate(divergent, result("1"), result("1")), "fail")
-        wrong_reference = case("d", "differ", reference_output="9")
-        self.assertEqual(compat.evaluate(wrong_reference, result("1"), result("2")), "fail")
-        wrong_exit = case("d", "differ", reference_output="1", navascript_fails=True)
+        wrong_expected = case("d", "differ", expected_output="9")
+        self.assertEqual(compat.evaluate(wrong_expected, result("1"), result("2")), "fail")
+        wrong_exit = case("d", "differ", expected_output="1", navascript_fails=True)
         self.assertEqual(compat.evaluate(wrong_exit, result("1"), result("2")), "fail")
 
     def test_render_report_is_deterministic_and_counts_outcomes(self) -> None:

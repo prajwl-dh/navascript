@@ -65,11 +65,11 @@ pub const RUNTIME_FILES: &[(&str, &str, &str)] = &[
 ];
 
 pub(super) const RUNTIME_DECLS: &[&str] = &[
-    "declare double @llvm.pow.f64(double, double) nounwind readnone",
-    "declare double @llvm.fabs.f64(double) nounwind readnone",
-    "declare double @llvm.floor.f64(double) nounwind readnone",
-    "declare double @llvm.ceil.f64(double) nounwind readnone",
-    "declare double @llvm.sqrt.f64(double) nounwind readnone",
+    "declare double @navascript_math_pow(double, double) nounwind",
+    "declare double @navascript_math_abs(double) nounwind",
+    "declare double @navascript_math_floor(double) nounwind",
+    "declare double @navascript_math_ceil(double) nounwind",
+    "declare double @navascript_math_sqrt(double) nounwind",
     "declare double @navascript_math_max(double, double) nounwind",
     "declare double @navascript_math_min(double, double) nounwind",
     "declare double @navascript_math_round(double) nounwind",
@@ -212,7 +212,7 @@ pub(super) const RUNTIME_DECLS: &[&str] = &[
     "declare void @navascript_console_error_value(ptr, ptr) nounwind",
 ];
 
-pub(super) fn escape_llvm_string(text: &str) -> String {
+pub(super) fn escape_backend_string(text: &str) -> String {
     let mut out = String::new();
     for byte in text.bytes() {
         match byte {
@@ -231,7 +231,7 @@ pub(super) fn escape_llvm_string(text: &str) -> String {
 }
 
 /// Byte length of an encoded backend string literal.
-pub(super) fn llvm_string_bytes(encoded: &str) -> usize {
+pub(super) fn backend_string_bytes(encoded: &str) -> usize {
     let chars: Vec<char> = encoded.chars().collect();
     let mut index = 0;
     let mut bytes = 0;
@@ -249,7 +249,7 @@ pub(super) fn llvm_string_bytes(encoded: &str) -> usize {
 pub(super) fn encode_field_names(fields: &[(String, IrType)]) -> String {
     let mut encoded = String::new();
     for (name, _) in fields {
-        encoded.push_str(&escape_llvm_string(name));
+        encoded.push_str(&escape_backend_string(name));
         encoded.push_str("\\00");
     }
     encoded
@@ -267,7 +267,7 @@ pub(super) fn encode_pointer_flags(fields: &[(String, IrType)]) -> String {
     encoded
 }
 
-/// Closure slot 0 is a raw code address, not a heap reference, so it is
+/// Closure slot 0 is a raw code address, not a heap object, so it is
 /// excluded from tracing even though its declared type is a function.
 pub(super) fn encode_closure_flags(captures: &[(String, IrType, Value)]) -> String {
     let mut encoded = String::from("\\00");

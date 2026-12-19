@@ -26,7 +26,7 @@ function run(): void {
     console.log(both.name);
     console.log(both.age);
 
-    // An omitted optional reference property is initialized to null.
+    // An omitted optional object property is initialized to null.
     let plain: Named = { name: "z" };
     console.log(plain.nickname == null);
 }
